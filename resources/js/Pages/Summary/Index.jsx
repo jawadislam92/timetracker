@@ -9,6 +9,7 @@ import Dialog, { DialogButtons, RadioGroup } from '@/Components/Reporting/Dialog
 import SearchableMultiSelect from '@/Components/Filters/SearchableMultiSelect';
 import { TooltipProvider } from './charts';
 import HoursTable from './HoursTable';
+import Lateness from './Lateness';
 import { Clients, DayGrid, Departments, Flags, KpiStrip, Mix, People, PersonHeader, Segmented, Trend, Weekly } from './widgets';
 import { TYPES, TYPE_KEYS, aggregate, daysBetween, fmtHours, fmtPct, pct, weeksBetween } from './model';
 
@@ -25,13 +26,14 @@ const WIDGETS = {
     weekly: { name: 'Billable % by week', desc: 'Week-to-week billable share (per department on the company view).', Component: Weekly },
     daygrid: { name: 'Day-by-day grid', desc: 'A heat grid of hours per person (or work type) per day.', Component: DayGrid },
     teamTable: { name: 'Hours table', desc: 'Rows by person, department, client or work type; grouped by day, week or month; choose the columns.', Component: HoursTable },
+    lateness: { name: 'Late arrivals', desc: 'Who came in late, how many times, and by how many minutes on average and typically. Exportable.', Component: Lateness },
     personTable: { name: 'Hours table', desc: 'Rows by client or work type; grouped by day, week or month; choose the columns.', Component: HoursTable },
 };
 
 const DEFAULTS = {
-    company: [['kpis', 'full'], ['departments', 'full'], ['flags', 'full'], ['trend', 'twothirds'], ['mix', 'third'], ['people', 'half'], ['clients', 'half'], ['weekly', 'full'], ['daygrid', 'full', false], ['teamTable', 'full']],
-    department: [['kpis', 'full'], ['flags', 'full'], ['trend', 'twothirds'], ['mix', 'third'], ['people', 'half'], ['clients', 'half'], ['weekly', 'half', false], ['daygrid', 'full'], ['teamTable', 'full']],
-    person: [['kpis', 'full'], ['trend', 'twothirds'], ['mix', 'third'], ['clients', 'half'], ['weekly', 'half'], ['daygrid', 'full', false], ['personTable', 'full']],
+    company: [['kpis', 'full'], ['departments', 'full'], ['flags', 'full'], ['lateness', 'full'], ['trend', 'twothirds'], ['mix', 'third'], ['people', 'half'], ['clients', 'half'], ['weekly', 'full'], ['daygrid', 'full', false], ['teamTable', 'full']],
+    department: [['kpis', 'full'], ['flags', 'full'], ['lateness', 'full'], ['trend', 'twothirds'], ['mix', 'third'], ['people', 'half'], ['clients', 'half'], ['weekly', 'half', false], ['daygrid', 'full'], ['teamTable', 'full']],
+    person: [['kpis', 'full'], ['trend', 'twothirds'], ['mix', 'third'], ['lateness', 'full'], ['clients', 'half'], ['weekly', 'half'], ['daygrid', 'full', false], ['personTable', 'full']],
 };
 
 const SIZES = [
@@ -75,7 +77,7 @@ function readScope(users) {
 
 const NO_FILTERS = { people: [], clients: [], types: [], hours: 'any' };
 
-export default function SummaryIndex({ auth, range, start, end, today, previous, rows: allRows, users: userList, clients, designations, layout: savedLayout, canEditDepartments }) {
+export default function SummaryIndex({ auth, range, start, end, today, previous, rows: allRows, users: userList, clients, designations, layout: savedLayout, canEditDepartments, canSeeLateness = false, canExportLateness = false }) {
     const users = useMemo(() => new Map(userList.map((u) => [u.id, u])), [userList]);
     const [scope, setScope] = useState(() => readScope(users));
     const [layout, setLayout] = useState(() => normalizeLayout(savedLayout));
@@ -201,8 +203,8 @@ export default function SummaryIndex({ auth, range, start, end, today, previous,
     const tableConfig = (id) => layout.tables[id] ?? {};
     const setTableConfig = (id, cfg) => setLayout((l) => ({ ...l, tables: { ...l.tables, [id]: cfg } }));
 
-    const ctx = { agg, prev, prevByUser, rows: scopeRows, days, weeks, users, people, scopePeople, scope, clients, settings, isLow, open, tableConfig, setTableConfig, start, end, deptAgg };
-    const widgets = layout.widgets[scope.kind].filter((w) => w.on && !(w.id === 'departments' && scope.kind !== 'company'));
+    const ctx = { agg, prev, prevByUser, rows: scopeRows, days, weeks, users, people, scopePeople, scope, clients, settings, isLow, open, tableConfig, setTableConfig, start, end, deptAgg, canExportLateness };
+    const widgets = layout.widgets[scope.kind].filter((w) => w.on && !(w.id === 'departments' && scope.kind !== 'company') && !(w.id === 'lateness' && !canSeeLateness));
     const scopeName = scope.kind === 'person' ? users.get(scope.userId)?.name : scope.kind === 'department' ? scope.department : 'Whole company';
 
     return (

@@ -100,6 +100,8 @@ class SummaryController extends Controller
             'layout' => collect($request->user()->summary_layout ?? [])->except('report')->all() ?: null,
             'today' => BusinessTime::today()->toDateString(),
             'canEditDepartments' => $request->user()->hasPermission('users.manage'),
+            'canSeeLateness' => $request->user()->hasPermission('attendance.view'),
+            'canExportLateness' => $request->user()->hasPermission('attendance.export'),
         ]);
     }
 

@@ -122,6 +122,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/summary/layout', [\App\Http\Controllers\SummaryController::class, 'saveLayout'])
         ->middleware('permission:reports.view')
         ->name('summary.layout');
+    Route::get('/summary/lateness', [\App\Http\Controllers\LatenessController::class, 'index'])
+        ->middleware(['permission:reports.view', 'permission:attendance.view'])
+        ->name('summary.lateness');
+    Route::get('/summary/lateness/export', [\App\Http\Controllers\LatenessController::class, 'export'])
+        ->middleware(['permission:reports.view', 'permission:attendance.export'])
+        ->name('summary.lateness.export');
     Route::put('/summary/departments', [\App\Http\Controllers\SummaryController::class, 'saveDepartments'])
         ->middleware('permission:users.manage')
         ->name('summary.departments');
