@@ -26,7 +26,7 @@ const WIDGETS = {
     weekly: { name: 'Billable % by week', desc: 'Week-to-week billable share (per department on the company view).', Component: Weekly },
     daygrid: { name: 'Day-by-day grid', desc: 'A heat grid of hours per person (or work type) per day.', Component: DayGrid },
     teamTable: { name: 'Hours table', desc: 'Rows by person, department, client or work type; grouped by day, week or month; choose the columns.', Component: HoursTable },
-    lateness: { name: 'Late arrivals', desc: 'Who came in late, how many times, and by how many minutes on average and typically. Exportable.', Component: Lateness },
+    lateness: { name: 'Attendance & late arrivals', desc: 'Working days, attended, on time, absent, leave, and who came in late by how much. Exportable.', Component: Lateness },
     personTable: { name: 'Hours table', desc: 'Rows by client or work type; grouped by day, week or month; choose the columns.', Component: HoursTable },
 };
 

@@ -176,7 +176,7 @@ export default function Lateness({ ctx }) {
         const byId = new Map(data.people.map((p) => [p.id, p]));
         const rows = scopePeople
             .map((u) => ({ u, p: byId.get(u.id) }))
-            .filter((r) => r.p && (r.p.attended > 0 || r.p.late > 0))
+            .filter((r) => r.p && (r.p.working > 0 || r.p.attended > 0))
             .map(({ u, p }) => {
                 const mins = p.late_days
                     .filter((d) => !(d[4] && !d[2]))
@@ -201,8 +201,9 @@ export default function Lateness({ ctx }) {
                 ).length,
             0,
         );
-        const attended = rows.reduce((a, r) => a + r.p.attended, 0);
-        const late = rows.reduce((a, r) => a + r.p.late, 0);
+        const sum = (k) => rows.reduce((a, r) => a + (r.p[k] ?? 0), 0);
+        const attended = sum("attended");
+        const late = sum("late");
         const worst = rows.reduce(
             (w, r) => (r.worst !== null && (!w || r.worst > w.worst) ? r : w),
             null,
@@ -223,6 +224,11 @@ export default function Lateness({ ctx }) {
             rows,
             allMins,
             nearGrace,
+            working: sum("working"),
+            onTime: sum("on_time"),
+            absent: sum("absent"),
+            leave: sum("leave"),
+            halfDay: sum("half_day"),
             attended,
             late,
             latePeople: rows.filter((r) => r.p.late > 0).length,
@@ -239,6 +245,7 @@ export default function Lateness({ ctx }) {
             times: (a, b) => b.p.late - a.p.late || b.total - a.total,
             minutes: (a, b) => b.total - a.total || b.p.late - a.p.late,
             rate: (a, b) => b.rate - a.rate || b.p.late - a.p.late,
+            absent: (a, b) => b.p.absent - a.p.absent || b.p.late - a.p.late,
             name: (a, b) => a.u.name.localeCompare(b.u.name),
         }[order];
         return list.sort(
@@ -270,6 +277,7 @@ export default function Lateness({ ctx }) {
                         ["times", "Most times"],
                         ["minutes", "Most minutes"],
                         ["rate", "Highest %"],
+                        ["absent", "Most absent"],
                         ["name", "A–Z"],
                     ]}
                 />
@@ -287,8 +295,8 @@ export default function Lateness({ ctx }) {
 
     return (
         <Panel
-            title="Late arrivals"
-            subtitle="Late = clocked in after shift start plus grace. Minutes are counted from the shift start."
+            title="Attendance & late arrivals"
+            subtitle="Working days = attended + absent + leave (Sundays and holidays left out). Late = clocked in after shift start plus grace; minutes are counted from the shift start."
             actions={actions}
         >
             {loading && (
@@ -313,15 +321,50 @@ export default function Lateness({ ctx }) {
                 <div className="space-y-5">
                     <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
                         <Stat
+                            label="Working days"
+                            value={model.working}
+                            note={
+                                isPerson
+                                    ? "expected at work"
+                                    : `person-days · ${model.rows.length} people`
+                            }
+                        />
+                        <Stat
+                            label="Attended"
+                            value={model.attended}
+                            note={`${model.working ? Math.round((model.attended / model.working) * 100) : 0}% of working days${model.halfDay ? ` · ${model.halfDay} half` : ""}`}
+                        />
+                        <Stat
+                            label="On time"
+                            value={model.onTime}
+                            note={`${model.attended ? Math.round((model.onTime / model.attended) * 100) : 0}% of days attended`}
+                        />
+                        <Stat
+                            label="Absent"
+                            value={model.absent}
+                            note="working days not in, no leave"
+                        />
+                        <Stat
+                            label="Leave"
+                            value={model.leave}
+                            note="days on leave"
+                        />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+                        <Stat
                             label="Late arrivals"
                             value={model.late}
                             note={`of ${model.attended} days attended · ${model.attended ? Math.round((model.late / model.attended) * 100) : 0}%`}
                         />
                         {isPerson ? (
                             <Stat
-                                label="On time"
-                                value={model.attended - model.late}
-                                note="days in on time"
+                                label="Least late"
+                                value={fmtMin(
+                                    model.allMins.length
+                                        ? Math.min(...model.allMins)
+                                        : null,
+                                )}
+                                note="smallest late arrival"
                             />
                         ) : (
                             <Stat
@@ -454,14 +497,26 @@ export default function Lateness({ ctx }) {
                         </div>
                     ) : (
                         <div className="dark-scroll overflow-x-auto">
-                            <table className="w-full min-w-[46rem] text-sm">
+                            <table className="w-full min-w-[66rem] text-sm">
                                 <thead>
                                     <tr className="border-b border-slate-800 text-left text-[11px] uppercase tracking-wide text-slate-500">
                                         <th className="py-2 pr-2 font-medium">
                                             Person
                                         </th>
                                         <th className="px-2 py-2 text-right font-medium">
+                                            Working days
+                                        </th>
+                                        <th className="px-2 py-2 text-right font-medium">
                                             Attended
+                                        </th>
+                                        <th className="px-2 py-2 text-right font-medium">
+                                            On time
+                                        </th>
+                                        <th className="px-2 py-2 text-right font-medium">
+                                            Absent
+                                        </th>
+                                        <th className="px-2 py-2 text-right font-medium">
+                                            Leave
                                         </th>
                                         <th className="px-2 py-2 text-right font-medium">
                                             Times late
@@ -545,8 +600,22 @@ export default function Lateness({ ctx }) {
                                                         </button>
                                                     </div>
                                                 </td>
+                                                <td className="px-2 py-1.5 text-right tabular-nums text-slate-400">
+                                                    {r.p.working}
+                                                </td>
                                                 <td className="px-2 py-1.5 text-right tabular-nums">
                                                     {r.p.attended}
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right tabular-nums text-emerald-300/90">
+                                                    {r.p.on_time || "–"}
+                                                </td>
+                                                <td
+                                                    className={`px-2 py-1.5 text-right tabular-nums ${r.p.absent ? "text-rose-300" : ""}`}
+                                                >
+                                                    {r.p.absent || "–"}
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right tabular-nums">
+                                                    {r.p.leave || "–"}
                                                 </td>
                                                 <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
                                                     {r.p.late || "–"}
@@ -583,7 +652,7 @@ export default function Lateness({ ctx }) {
                                                     className="border-b border-slate-800/60 bg-slate-950/40"
                                                 >
                                                     <td
-                                                        colSpan={8}
+                                                        colSpan={12}
                                                         className="px-2 py-2.5 pl-9"
                                                     >
                                                         <LateDays

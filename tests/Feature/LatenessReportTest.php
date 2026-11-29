@@ -62,7 +62,9 @@ class LatenessReportTest extends TestCase
 
         $this->assertArrayNotHasKey('Olivia Owner', $people->all());
 
+        $this->assertSame(3, $people['Ali']['working']);
         $this->assertSame(3, $people['Ali']['attended']);
+        $this->assertSame(1, $people['Ali']['on_time']);
         $this->assertSame(2, $people['Ali']['late']);
         $this->assertSame([26, 90], array_column($people['Ali']['late_days'], 1));
         $this->assertSame(['10:26', '11:30'], array_column($people['Ali']['late_days'], 2));
@@ -71,6 +73,8 @@ class LatenessReportTest extends TestCase
         $this->assertSame(0, $people['Sara']['late']);
         $this->assertSame(1, $people['Sara']['leave']);
         $this->assertSame(1, $people['Sara']['absent']);
+        $this->assertSame(3, $people['Sara']['working']);
+        $this->assertSame(1, $people['Sara']['on_time']);
     }
 
     public function test_csv_export_has_summary_and_every_late_day(): void
@@ -89,8 +93,9 @@ class LatenessReportTest extends TestCase
             ->assertOk()
             ->streamedContent();
 
-        // Attended 5, late 5, grace 15, average 19.4, least 16, most 25, total 97.
-        $this->assertStringContainsString('Ali,Unassigned,,5,5,100%,15,19.4,16,25,97,0,0', $csv);
+        // Working 5, attended 5 (100%), on time 0, late 5 (100%), absent 0, leave 0, half 0, WFH 0,
+        // Sundays/holidays 0, grace 15, average 19.4, least 16, most 25, total 97.
+        $this->assertStringContainsString('Ali,Unassigned,,5,5,100%,0,5,100%,0,0,0,0,0,15,19.4,16,25,97', $csv);
         $this->assertStringContainsString('Ali,Unassigned,2026-11-20,Fri,10:00,15,10:25,25,', $csv);
         $this->assertStringNotContainsString('median', $csv);
     }

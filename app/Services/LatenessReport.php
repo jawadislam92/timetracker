@@ -24,6 +24,10 @@ class LatenessReport
     /** Days that count as attended (late days are attended too). */
     private const ATTENDED = ['P', 'LC', 'WFH', 'HD'];
 
+    /** Days the person was expected at work: attended, absent or on leave.
+     *  Sundays, holidays, days before joining and days not yet due are not. */
+    private const WORKING = ['P', 'LC', 'WFH', 'HD', 'A', 'L'];
+
     /**
      * @param  int[]|null  $userIds  null = every active staff member (+ archived with history in range)
      * @return array<int, array{id:int, name:string, attended:int, late:int, absent:int, leave:int, late_days:array}>
@@ -80,7 +84,8 @@ class LatenessReport
         }
 
         return $users->map(function (User $user) use ($dates, $entries, $marks, $holidays, $now, $today) {
-            $row = ['id' => $user->id, 'name' => $user->name, 'attended' => 0, 'late' => 0, 'absent' => 0, 'leave' => 0,
+            $row = ['id' => $user->id, 'name' => $user->name, 'working' => 0, 'attended' => 0, 'on_time' => 0, 'late' => 0,
+                'absent' => 0, 'leave' => 0, 'half_day' => 0, 'wfh' => 0, 'off' => 0,
                 'grace' => (int) $user->effectiveShiftFor(end($dates)->toDateString())['grace_minutes'], 'late_days' => []];
 
             foreach ($dates as $date) {
@@ -89,15 +94,23 @@ class LatenessReport
                 $status = AttendanceStatus::resolve($user, $date, $marks->get($key), $now, $today, $firstClockIn, self::TZ, ($holidays[$date->toDateString()] ?? null)?->status_code);
                 $code = $status['code'];
 
+                if (in_array($code, self::WORKING, true)) {
+                    $row['working']++;
+                }
                 if (in_array($code, self::ATTENDED, true)) {
                     $row['attended']++;
+                    if ($code !== 'LC') {
+                        $row['on_time']++;
+                    }
                 }
-                if ($code === 'A') {
-                    $row['absent']++;
-                }
-                if ($code === 'L') {
-                    $row['leave']++;
-                }
+                match ($code) {
+                    'A' => $row['absent']++,
+                    'L' => $row['leave']++,
+                    'HD' => $row['half_day']++,
+                    'WFH' => $row['wfh']++,
+                    'H', 'PH' => $row['off']++,
+                    default => null,
+                };
                 if ($code !== 'LC') {
                     continue;
                 }

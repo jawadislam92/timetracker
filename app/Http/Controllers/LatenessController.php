@@ -41,21 +41,23 @@ class LatenessController extends Controller
 
         usort($people, fn ($a, $b) => $b['late'] <=> $a['late'] ?: strcmp($a['name'], $b['name']));
 
-        $summary = [['Employee', 'Department', 'Designation', 'Days attended', 'Times late', 'Late %', 'Grace minutes', 'Average minutes late', 'Least minutes late', 'Most minutes late', 'Total minutes late', 'Absent days', 'Leave days']];
+        $summary = [['Employee', 'Department', 'Designation', 'Working days', 'Days attended', 'Attendance %', 'On time', 'Times late', 'Late %', 'Absent days', 'Leave days', 'Half days', 'Work from home', 'Sundays / holidays', 'Grace minutes', 'Average minutes late', 'Least minutes late', 'Most minutes late', 'Total minutes late']];
         $detail = [['Employee', 'Department', 'Date', 'Day', 'Shift start', 'Grace minutes', 'First clock in', 'Minutes late', 'Marked by hand']];
 
         foreach ($people as $p) {
             $mins = array_column($p['late_days'], 1);
             $summary[] = [
                 $p['name'], $dept($p['id']), $designations[$p['id']] ?? '',
-                $p['attended'], $p['late'],
+                $p['working'], $p['attended'],
+                $p['working'] ? round($p['attended'] / $p['working'] * 100).'%' : '',
+                $p['on_time'], $p['late'],
                 $p['attended'] ? round($p['late'] / $p['attended'] * 100).'%' : '',
+                $p['absent'], $p['leave'], $p['half_day'], $p['wfh'], $p['off'],
                 $p['grace'],
                 $mins ? round(array_sum($mins) / count($mins), 1) : '',
                 $mins ? min($mins) : '',
                 $mins ? max($mins) : '',
                 $mins ? array_sum($mins) : '',
-                $p['absent'], $p['leave'],
             ];
             foreach ($p['late_days'] as [$date, $minutes, $clockIn, $shiftStart, $manual, $grace]) {
                 $detail[] = [$p['name'], $dept($p['id']), $date, Carbon::parse($date)->format('D'), $shiftStart ?? '', $grace, $clockIn ?? '', $minutes, $manual ? 'Yes' : ''];
@@ -67,7 +69,7 @@ class LatenessController extends Controller
         return response()->streamDownload(function () use ($start, $end, $summary, $detail) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // Excel reads UTF-8 names correctly with a BOM
-            fputcsv($out, ['Late arrivals', $start->toDateString().' to '.$end->toDateString(), 'Late = clocked in after shift start + grace; minutes counted from shift start']);
+            fputcsv($out, ['Attendance and late arrivals', $start->toDateString().' to '.$end->toDateString(), 'Working days = attended + absent + leave (Sundays and holidays excluded). Late = clocked in after shift start + grace; minutes counted from shift start']);
             fputcsv($out, []);
             foreach ($summary as $row) {
                 fputcsv($out, $row);
