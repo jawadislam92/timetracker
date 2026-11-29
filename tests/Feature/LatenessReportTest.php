@@ -77,18 +77,22 @@ class LatenessReportTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
         $ali = $this->staff('Ali');
-        $this->clockIn($ali, '2026-11-17', '10:20:00');
-        $this->clockIn($ali, '2026-11-18', '10:40:00');
-        $this->clockIn($ali, '2026-11-19', '11:00:00');
+        // The example from Jawad: late by 16, 18, 18, 20, 25 minutes -> average 19.4.
+        $this->clockIn($ali, '2026-11-16', '10:16:00');
+        $this->clockIn($ali, '2026-11-17', '10:18:00');
+        $this->clockIn($ali, '2026-11-18', '10:18:00');
+        $this->clockIn($ali, '2026-11-19', '10:20:00');
+        $this->clockIn($ali, '2026-11-20', '10:25:00');
 
         $csv = $this->actingAs($admin)
-            ->get(route('summary.lateness.export', ['start' => '2026-11-16', 'end' => '2026-11-19', 'users' => $ali->id]))
+            ->get(route('summary.lateness.export', ['start' => '2026-11-16', 'end' => '2026-11-20', 'users' => $ali->id]))
             ->assertOk()
             ->streamedContent();
 
-        // 20, 40, 60 minutes: average 40, median 40, most 60, total 120.
-        $this->assertStringContainsString('Ali,Unassigned,,3,3,100%,40,40,60,120,1,0', $csv);
-        $this->assertStringContainsString('Ali,Unassigned,2026-11-19,Thu,10:00,11:00,60,', $csv);
+        // Attended 5, late 5, grace 15, average 19.4, least 16, most 25, total 97.
+        $this->assertStringContainsString('Ali,Unassigned,,5,5,100%,15,19.4,16,25,97,0,0', $csv);
+        $this->assertStringContainsString('Ali,Unassigned,2026-11-20,Fri,10:00,15,10:25,25,', $csv);
+        $this->assertStringNotContainsString('median', $csv);
     }
 
     public function test_needs_attendance_permission(): void

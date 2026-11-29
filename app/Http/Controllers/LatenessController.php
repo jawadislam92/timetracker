@@ -41,8 +41,8 @@ class LatenessController extends Controller
 
         usort($people, fn ($a, $b) => $b['late'] <=> $a['late'] ?: strcmp($a['name'], $b['name']));
 
-        $summary = [['Employee', 'Department', 'Designation', 'Days attended', 'Times late', 'Late %', 'Average minutes late', 'Typical (median) minutes late', 'Most minutes late', 'Total minutes late', 'Absent days', 'Leave days']];
-        $detail = [['Employee', 'Department', 'Date', 'Day', 'Shift start', 'First clock in', 'Minutes late', 'Marked by hand']];
+        $summary = [['Employee', 'Department', 'Designation', 'Days attended', 'Times late', 'Late %', 'Grace minutes', 'Average minutes late', 'Least minutes late', 'Most minutes late', 'Total minutes late', 'Absent days', 'Leave days']];
+        $detail = [['Employee', 'Department', 'Date', 'Day', 'Shift start', 'Grace minutes', 'First clock in', 'Minutes late', 'Marked by hand']];
 
         foreach ($people as $p) {
             $mins = array_column($p['late_days'], 1);
@@ -50,14 +50,15 @@ class LatenessController extends Controller
                 $p['name'], $dept($p['id']), $designations[$p['id']] ?? '',
                 $p['attended'], $p['late'],
                 $p['attended'] ? round($p['late'] / $p['attended'] * 100).'%' : '',
-                $mins ? round(array_sum($mins) / count($mins)) : '',
-                $mins ? round(LatenessReport::median($mins)) : '',
+                $p['grace'],
+                $mins ? round(array_sum($mins) / count($mins), 1) : '',
+                $mins ? min($mins) : '',
                 $mins ? max($mins) : '',
                 $mins ? array_sum($mins) : '',
                 $p['absent'], $p['leave'],
             ];
-            foreach ($p['late_days'] as [$date, $minutes, $clockIn, $shiftStart, $manual]) {
-                $detail[] = [$p['name'], $dept($p['id']), $date, Carbon::parse($date)->format('D'), $shiftStart ?? '', $clockIn ?? '', $minutes, $manual ? 'Yes' : ''];
+            foreach ($p['late_days'] as [$date, $minutes, $clockIn, $shiftStart, $manual, $grace]) {
+                $detail[] = [$p['name'], $dept($p['id']), $date, Carbon::parse($date)->format('D'), $shiftStart ?? '', $grace, $clockIn ?? '', $minutes, $manual ? 'Yes' : ''];
             }
         }
 

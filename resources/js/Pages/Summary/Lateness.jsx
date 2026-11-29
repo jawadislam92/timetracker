@@ -26,12 +26,16 @@ export function fmtMin(m) {
     return rest ? `${h} h ${String(rest).padStart(2, "0")} m` : `${h} h`;
 }
 
-function median(list) {
-    if (!list.length) return null;
-    const s = [...list].sort((a, b) => a - b);
-    const mid = Math.floor(s.length / 2);
-    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+// Averages keep one decimal (16, 18, 18, 20, 25 -> 19.4 min) so a person who
+// lands just past grace is told apart from one who is properly late.
+export function fmtAvg(m) {
+    if (m === null || m === undefined || Number.isNaN(m)) return "–";
+    if (m < 60) return `${(Math.round(m * 10) / 10).toFixed(1)} min`;
+    return fmtMin(m);
 }
+
+// Late days that land within this many minutes after the grace period.
+const NEAR_GRACE = 10;
 
 const avg = (list) =>
     list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
@@ -109,12 +113,15 @@ function Stat({ label, value, note }) {
 
 function LateDays({ days }) {
     const starts = [...new Set(days.map((d) => d[3]).filter(Boolean))];
+    const graces = [...new Set(days.map((d) => d[5]).filter((g) => g != null))];
     return (
         <div className="space-y-1.5">
             {starts.length > 0 && (
                 <p className="text-[11px] text-slate-500">
-                    Shift starts {starts.join(" / ")}. Minutes late are counted
-                    from there.
+                    Shift starts {starts.join(" / ")}
+                    {graces.length > 0 &&
+                        `, grace ${graces.join(" / ")} min`}
+                    . Minutes late are counted from the shift start.
                 </p>
             )}
             <ul className="flex flex-wrap gap-1.5">
@@ -180,12 +187,20 @@ export default function Lateness({ ctx }) {
                     mins,
                     rate: p.attended ? (p.late / p.attended) * 100 : 0,
                     avg: avg(mins),
-                    median: median(mins),
                     worst: mins.length ? Math.max(...mins) : null,
                     total: mins.reduce((a, b) => a + b, 0),
                 };
             });
         const allMins = rows.flatMap((r) => r.mins);
+        const nearGrace = rows.reduce(
+            (n, r) =>
+                n +
+                r.p.late_days.filter(
+                    (d) =>
+                        !(d[4] && !d[2]) && d[1] - (d[5] ?? 0) <= NEAR_GRACE,
+                ).length,
+            0,
+        );
         const attended = rows.reduce((a, r) => a + r.p.attended, 0);
         const late = rows.reduce((a, r) => a + r.p.late, 0);
         const worst = rows.reduce(
@@ -207,6 +222,7 @@ export default function Lateness({ ctx }) {
         return {
             rows,
             allMins,
+            nearGrace,
             attended,
             late,
             latePeople: rows.filter((r) => r.p.late > 0).length,
@@ -316,13 +332,13 @@ export default function Lateness({ ctx }) {
                         )}
                         <Stat
                             label="Average late"
-                            value={fmtMin(avg(model.allMins))}
+                            value={fmtAvg(avg(model.allMins))}
                             note="per late arrival"
                         />
                         <Stat
-                            label="Typical late"
-                            value={fmtMin(median(model.allMins))}
-                            note="median: half are less"
+                            label="Just past grace"
+                            value={model.nearGrace}
+                            note={`late by ${NEAR_GRACE} min or less after grace`}
                         />
                         <Stat
                             label="Most late"
@@ -454,10 +470,10 @@ export default function Lateness({ ctx }) {
                                             Late %
                                         </th>
                                         <th className="px-2 py-2 text-right font-medium">
-                                            Average
+                                            Grace
                                         </th>
                                         <th className="px-2 py-2 text-right font-medium">
-                                            Typical
+                                            Average late
                                         </th>
                                         <th className="px-2 py-2 text-right font-medium">
                                             Most
@@ -545,10 +561,12 @@ export default function Lateness({ ctx }) {
                                                     )}
                                                 </td>
                                                 <td className="px-2 py-1.5 text-right tabular-nums">
-                                                    {fmtMin(r.avg)}
+                                                    <span className="text-slate-500">
+                                                        {r.p.grace} min
+                                                    </span>
                                                 </td>
-                                                <td className="px-2 py-1.5 text-right tabular-nums">
-                                                    {fmtMin(r.median)}
+                                                <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
+                                                    {fmtAvg(r.avg)}
                                                 </td>
                                                 <td className="px-2 py-1.5 text-right tabular-nums">
                                                     {fmtMin(r.worst)}

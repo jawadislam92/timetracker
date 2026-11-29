@@ -80,7 +80,8 @@ class LatenessReport
         }
 
         return $users->map(function (User $user) use ($dates, $entries, $marks, $holidays, $now, $today) {
-            $row = ['id' => $user->id, 'name' => $user->name, 'attended' => 0, 'late' => 0, 'absent' => 0, 'leave' => 0, 'late_days' => []];
+            $row = ['id' => $user->id, 'name' => $user->name, 'attended' => 0, 'late' => 0, 'absent' => 0, 'leave' => 0,
+                'grace' => (int) $user->effectiveShiftFor(end($dates)->toDateString())['grace_minutes'], 'late_days' => []];
 
             foreach ($dates as $date) {
                 $key = $user->id.'|'.$date->toDateString();
@@ -109,23 +110,11 @@ class LatenessReport
                     $firstClockIn ? Carbon::parse($firstClockIn->action_timestamp)->setTimezone(self::TZ)->format('H:i') : null,
                     $shift['start_time']?->format('H:i'),
                     $status['source'] === 'manual',
+                    (int) $shift['grace_minutes'],
                 ];
             }
 
             return $row;
         })->values()->all();
-    }
-
-    /** Median of a list of ints (0 for an empty list). */
-    public static function median(array $values): float
-    {
-        if (! $values) {
-            return 0;
-        }
-        sort($values);
-        $n = count($values);
-        $mid = intdiv($n, 2);
-
-        return $n % 2 ? (float) $values[$mid] : ($values[$mid - 1] + $values[$mid]) / 2;
     }
 }
