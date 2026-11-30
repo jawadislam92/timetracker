@@ -5,6 +5,7 @@ import {
     BarChart3,
     Briefcase,
     CalendarClock,
+    CalendarCheck,
     CalendarDays,
     ChevronDown,
     Clock,
@@ -110,6 +111,7 @@ export default function Authenticated({ user, header, children }) {
     const can = (permission) => user?.is_super_admin || user?.permissions?.includes(permission);
     const canCreateManualWorkHour = user?.can_create_manual_work_hour ?? true;
     const feedback = usePage().props.feedback || { can_manage: false, open_count: 0, unseen_count: 0 };
+    const shiftRequests = usePage().props.shiftRequests || { pending_count: 0 };
 
     // Nav is grouped into a few readable buckets so it scales from a phone to a
     // wide monitor: Dashboard sits on its own, then Real-time (your work day),
@@ -124,8 +126,9 @@ export default function Authenticated({ user, header, children }) {
         { label: 'Timeline', href: route('timeline.index'), icon: Film, active: ['timeline.index'] },
         can('attendance.view') && { label: 'Attendance', href: route('employee-attendance.index'), icon: CalendarDays, active: ['employee-attendance.index'] },
         { label: 'Work Diary', href: route('work-hours.index'), icon: Clock, active: ['work-hours.index', 'work-hours.create', 'work-hours.edit'] },
-        (can('shift.edit_own') || can('shift.manage_all')) && { label: 'My Schedule', href: route('shift-overrides.index'), icon: CalendarClock, active: ['shift-overrides.index'] },
-    ].filter(Boolean), [user?.is_super_admin, user?.permissions]);
+        (!user?.is_owner || can('shift.manage_all')) && { label: 'My Schedule', href: route('shift-overrides.index'), icon: CalendarClock, active: ['shift-overrides.index'] },
+        can('shift.manage_all') && { label: 'Shift requests', href: route('shift-requests.index'), icon: CalendarCheck, active: ['shift-requests.index'], badge: shiftRequests.pending_count },
+    ].filter(Boolean), [user?.is_super_admin, user?.is_owner, user?.permissions, shiftRequests.pending_count]);
 
     // Performance — reporting & analytics.
     const performanceItems = useMemo(() => [

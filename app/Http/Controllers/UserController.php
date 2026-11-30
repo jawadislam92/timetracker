@@ -279,10 +279,13 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
-                'permissions' => $user->permissions ?? [],
+                // Only catalog keys: a retired key (e.g. shift.edit_own) would
+                // otherwise fail the Rule::in check and block every save.
+                'permissions' => array_values(array_intersect($user->permissions ?? [], $this->permissionKeys())),
                 'include_in_slack_reports' => $user->include_in_slack_reports,
                 'tracks_time' => (bool) $user->tracks_time,
                 'avatar_url' => $user->avatar_url,
+                'active_timetable' => $this->activeTimetable($user),
                 'designation' => $user->designation,
                 'shift_id' => $user->shift_id,
                 'joining_date' => $user->joining_date?->format('Y-m-d'),
@@ -913,6 +916,25 @@ class UserController extends Controller
         }
 
         return $query;
+    }
+
+    /** The weekly timetable in force today, for the note under the shift start field. */
+    private function activeTimetable(User $user): ?array
+    {
+        if (! User::shiftTimetablesAvailable()) {
+            return null;
+        }
+        $today = now($user->workTimezone())->toDateString();
+        $t = $user->weekTimetables()->whereDate('effective_from', '<=', $today)->first();
+        if (! $t || $t->isEmpty()) {
+            return null;
+        }
+        $days = collect(\App\Models\UserWeekTimetable::DAYS)
+            ->filter(fn ($key, $iso) => $t->startFor($iso) !== null)
+            ->map(fn ($key) => ucfirst($key))
+            ->implode(', ');
+
+        return ['days' => $days, 'from' => $t->effective_from->format('M j, Y')];
     }
 
     private function permissionKeys(): array

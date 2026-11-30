@@ -393,6 +393,42 @@ class User extends Authenticatable
     public static function forgetShiftHistoryAvailability(): void
     {
         self::$shiftHistoryAvailable = null;
+        self::$shiftTimetablesAvailable = null;
+    }
+
+    /**
+     * Weekly timetables, newest first — {@see effectiveShiftFor()} takes the
+     * first one that started on or before the date.
+     */
+    public function weekTimetables()
+    {
+        return $this->hasMany(UserWeekTimetable::class)->orderByDesc('effective_from');
+    }
+
+    public function shiftChangeRequests()
+    {
+        return $this->hasMany(ShiftChangeRequest::class);
+    }
+
+    /**
+     * Are the timetable + request tables there yet? Same deploy-order guard as
+     * shiftHistoryAvailable(): Hostinger pulls code before migrate runs, and
+     * without this every attendance page and clock-in would 500 in that window.
+     */
+    private static ?bool $shiftTimetablesAvailable = null;
+
+    public static function shiftTimetablesAvailable(): bool
+    {
+        if (self::$shiftTimetablesAvailable === null) {
+            try {
+                self::$shiftTimetablesAvailable = \Illuminate\Support\Facades\Schema::hasTable('user_week_timetables')
+                    && \Illuminate\Support\Facades\Schema::hasTable('shift_change_requests');
+            } catch (\Throwable) {
+                self::$shiftTimetablesAvailable = false;
+            }
+        }
+
+        return self::$shiftTimetablesAvailable;
     }
 
     /**
@@ -407,6 +443,9 @@ class User extends Authenticatable
 
         if (self::shiftHistoryAvailable()) {
             $relations[] = $prefix.'shiftAssignments';
+        }
+        if (self::shiftTimetablesAvailable()) {
+            $relations[] = $prefix.'weekTimetables';
         }
 
         return $relations;
@@ -519,7 +558,21 @@ class User extends Authenticatable
             ? $assignment->work_timezone
             : $this->workTimezone();
 
-        // 3. A one-day exception beats the era for its exact date. Overrides
+        // 3. A weekly timetable (students whose classes move their start each
+        //    day) sets the START for that weekday. Hours and grace stay the
+        //    standing shift's, so the expected clock-out moves with the start.
+        //    Dated rows, newest first: a new timetable never re-judges the past.
+        if (self::shiftTimetablesAvailable()) {
+            $timetable = $this->weekTimetables->first(
+                fn ($t) => optional($t->effective_from)->toDateString() <= $dateStr
+            );
+            $ttStart = $timetable?->startFor(Carbon::parse($dateStr)->isoWeekday());
+            if ($ttStart !== null) {
+                $startTime = Carbon::createFromFormat('H:i', $ttStart);
+            }
+        }
+
+        // 4. A one-day exception beats everything for its exact date. Overrides
         //    carry no grace or timezone, so those stay era-resolved.
         $override = $this->shiftOverrides->first(
             fn ($o) => optional($o->date)->toDateString() === $dateStr

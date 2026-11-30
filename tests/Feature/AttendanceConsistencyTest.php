@@ -232,17 +232,19 @@ class AttendanceConsistencyTest extends TestCase
         $this->assertSame('14:20:00', Carbon::parse($clockOut->action_timestamp)->setTimezone('Asia/Karachi')->format('H:i:s'));
     }
 
-    public function test_member_with_permission_can_set_future_override(): void
+    public function test_manager_can_set_a_day_for_someone_else(): void
     {
-        $user = User::factory()->create([
+        $manager = User::factory()->create([
             'role' => 'member',
-            'permissions' => ['shift.edit_own'],
+            'permissions' => ['shift.manage_all'],
             'email_verified_at' => now(),
         ]);
+        $user = User::factory()->create(['role' => 'member', 'email_verified_at' => now()]);
 
-        $this->actingAs($user)
+        $this->actingAs($manager)
             ->from('/my-schedule')
             ->post('/shift-overrides', [
+                'user_id' => $user->id,
                 'date' => Carbon::tomorrow('Asia/Karachi')->toDateString(),
                 'shift_start_time' => '08:00',
                 'shift_hours' => 6,
@@ -257,12 +259,30 @@ class AttendanceConsistencyTest extends TestCase
         ]);
         $this->assertDatabaseHas('tracking_audit_logs', [
             'subject_user_id' => $user->id,
-            'actor_user_id' => $user->id,
+            'actor_user_id' => $manager->id,
             'action' => 'shift.override',
         ]);
     }
 
-    public function test_member_cannot_backdate_their_own_override(): void
+    public function test_manager_cannot_change_their_own_shift_directly(): void
+    {
+        $manager = User::factory()->create([
+            'role' => 'member',
+            'permissions' => ['shift.manage_all'],
+            'email_verified_at' => now(),
+        ]);
+
+        $this->actingAs($manager)
+            ->post('/shift-overrides', [
+                'date' => Carbon::yesterday('Asia/Karachi')->toDateString(),
+                'shift_start_time' => '08:00',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(0, UserShiftOverride::count());
+    }
+
+    public function test_retired_edit_own_permission_no_longer_allows_direct_changes(): void
     {
         $user = User::factory()->create([
             'role' => 'member',
@@ -271,15 +291,11 @@ class AttendanceConsistencyTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->from('/my-schedule')
             ->post('/shift-overrides', [
-                'date' => Carbon::yesterday('Asia/Karachi')->toDateString(),
+                'date' => Carbon::tomorrow('Asia/Karachi')->toDateString(),
                 'shift_start_time' => '08:00',
-                'shift_hours' => 6,
             ])
-            ->assertSessionHasErrors('date');
-
-        $this->assertSame(0, UserShiftOverride::count());
+            ->assertForbidden();
     }
 
     public function test_member_without_permission_is_forbidden(): void

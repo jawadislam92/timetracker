@@ -11,6 +11,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SchedulerController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SlackReportController;
+use App\Http\Controllers\ShiftChangeRequestController;
 use App\Http\Controllers\ShiftOverrideController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TimeEntryController;
@@ -199,12 +200,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/employee-attendance/clock-times', [EmployeeAttendanceController::class, 'updateClockTimes'])->middleware('permission:attendance.edit_times')->name('employee-attendance.clock-times');
     Route::post('/employee-attendance/clock-out', [EmployeeAttendanceController::class, 'adminClockOut'])->middleware('permission:attendance.edit_times')->name('employee-attendance.clock-out');
 
-    // One-day shift changes. The page + write endpoints are gated to people who
-    // can edit a shift at all; the controller enforces self (shift.edit_own) vs
-    // anyone (shift.manage_all) and the today/future rule per action.
-    Route::get('/my-schedule', [ShiftOverrideController::class, 'index'])->middleware('permission:shift.edit_own,shift.manage_all')->name('shift-overrides.index');
-    Route::post('/shift-overrides', [ShiftOverrideController::class, 'store'])->middleware('permission:shift.edit_own,shift.manage_all')->name('shift-overrides.store');
-    Route::delete('/shift-overrides/{shiftOverride}', [ShiftOverrideController::class, 'destroy'])->middleware('permission:shift.edit_own,shift.manage_all')->name('shift-overrides.destroy');
+    // Shift schedule. Every tracked employee opens My Schedule and sends
+    // change requests; shift.manage_all approves them and can set anyone's
+    // timetable or day directly (the controller blocks direct self-edits for
+    // everyone below Super Admin, so nobody can erase their own late mark).
+    Route::get('/my-schedule', [ShiftOverrideController::class, 'index'])->name('shift-overrides.index');
+    Route::post('/shift-overrides', [ShiftOverrideController::class, 'store'])->middleware('permission:shift.manage_all')->name('shift-overrides.store');
+    Route::post('/shift-timetables', [ShiftOverrideController::class, 'storeTimetable'])->middleware('permission:shift.manage_all')->name('shift-timetables.store');
+    Route::delete('/shift-overrides/{shiftOverride}', [ShiftOverrideController::class, 'destroy'])->middleware('permission:shift.manage_all')->name('shift-overrides.destroy');
+    Route::post('/shift-requests', [ShiftChangeRequestController::class, 'store'])->middleware('throttle:30,1')->name('shift-requests.store');
+    Route::post('/shift-requests/{shiftRequest}/cancel', [ShiftChangeRequestController::class, 'cancel'])->name('shift-requests.cancel');
+    Route::get('/shift-requests', [ShiftChangeRequestController::class, 'index'])->middleware('permission:shift.manage_all')->name('shift-requests.index');
+    Route::post('/shift-requests/{shiftRequest}/approve', [ShiftChangeRequestController::class, 'approve'])->middleware('permission:shift.manage_all')->name('shift-requests.approve');
+    Route::post('/shift-requests/{shiftRequest}/reject', [ShiftChangeRequestController::class, 'reject'])->middleware('permission:shift.manage_all')->name('shift-requests.reject');
 
     Route::resource('work-hours', WorkHourController::class)->except(['show']);
     Route::get('/work-hours-export', [WorkHourController::class, 'exportPersonal'])->name('work-hours.export-personal');

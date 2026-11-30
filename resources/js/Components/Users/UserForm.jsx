@@ -208,7 +208,16 @@ export default function UserForm({
                                 ))}
                             </select>
                         </Field>
-                        <Field label="Shift start time" hint="Used to detect late coming automatically." error={form.errors.shift_start_time}>
+                        <Field
+                            label="Shift start time"
+                            hint={user?.active_timetable ? (
+                                <span className="text-sky-300">
+                                    A weekly timetable sets the start on {user.active_timetable.days} (since {user.active_timetable.from}). Those days ignore this time.{' '}
+                                    <a href={route('shift-overrides.index', { user: user.id })} className="underline hover:text-white">Change or end it</a>
+                                </span>
+                            ) : 'Used to detect late coming automatically.'}
+                            error={form.errors.shift_start_time}
+                        >
                             <input
                                 type="time"
                                 value={form.data.shift_start_time}

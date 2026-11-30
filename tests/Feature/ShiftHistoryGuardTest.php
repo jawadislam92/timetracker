@@ -42,7 +42,7 @@ class ShiftHistoryGuardTest extends TestCase
         User::forgetShiftHistoryAvailability();
 
         $this->assertFalse(User::shiftHistoryAvailable(), 'guard sees the table is gone');
-        $this->assertSame(['shiftOverrides'], User::shiftEagerLoads(), 'the missing relation is not eager-loaded');
+        $this->assertNotContains('shiftAssignments', User::shiftEagerLoads(), 'the missing relation is not eager-loaded');
 
         // The resolver falls back to the user columns instead of exploding.
         $shift = $user->effectiveShiftFor('2026-08-10');

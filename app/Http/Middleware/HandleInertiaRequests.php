@@ -192,6 +192,16 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        // Shift requests waiting for a decision, for approvers' nav badge.
+        $shiftRequests = ['pending_count' => 0];
+        if ($user && $user->hasPermission('shift.manage_all') && \App\Models\User::shiftTimetablesAvailable()) {
+            try {
+                $shiftRequests['pending_count'] = \App\Models\ShiftChangeRequest::pending()->where('user_id', '!=', $user->id)->count();
+            } catch (\Throwable $e) {
+                Log::warning('Inertia share: shift request count failed', ['exception' => $e->getMessage()]);
+            }
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -202,6 +212,7 @@ class HandleInertiaRequests extends Middleware
             'display' => $display,
             'branding' => $branding,
             'feedback' => $feedback,
+            'shiftRequests' => $shiftRequests,
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

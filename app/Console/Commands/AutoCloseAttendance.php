@@ -3,9 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Models\AttendanceClockCheck;
+use App\Models\ShiftChangeRequest;
 use App\Models\TimeEntry;
 use App\Models\TrackingSession;
 use App\Models\User;
+use App\Models\UserWeekTimetable;
 use App\Services\AttendanceCloser;
 use App\Services\SlackBotService;
 use App\Support\BusinessTime;
@@ -111,8 +113,11 @@ class AutoCloseAttendance extends Command
             // Scheduled shift end for the day. With a known start time it anchors
             // to the schedule (a late arrival still ends at shift end, not a full
             // shift later); without one it's a full shift from the clock-in.
-            $shiftEnd = $shift['start_time']
-                ? Carbon::parse($clockInDate.' '.$shift['start_time']->format('H:i:s'), $tz)
+            // A later start still waiting for approval counts here, so nobody is
+            // clocked out early while their manager hasn't decided yet.
+            $startHm = $this->laterPendingStart($user, $clockInDate, $shift['start_time']?->format('H:i'));
+            $shiftEnd = $startHm
+                ? Carbon::parse($clockInDate.' '.$startHm.':00', $tz)
                     ->addMinutes((int) round($shiftHours * 60))
                 : $clockInTs->copy()->addMinutes((int) round($shiftHours * 60));
 
@@ -243,6 +248,41 @@ class AutoCloseAttendance extends Command
         }
 
         return $latest;
+    }
+
+    /**
+     * The start to anchor the shift end on: the effective start, or a LATER
+     * start from a pending request for that day (a one-day request, or a
+     * timetable request already in force by then). Never earlier.
+     */
+    private function laterPendingStart(User $user, string $date, ?string $current): ?string
+    {
+        if (! $current || ! User::shiftTimetablesAvailable()) {
+            return $current;
+        }
+
+        $best = $current;
+        $weekday = Carbon::parse($date)->isoWeekday();
+        $pending = ShiftChangeRequest::pending()
+            ->where('user_id', $user->id)
+            ->whereDate('date', '<=', $date)
+            ->where(fn ($q) => $q->where('type', 'week')->orWhereDate('date', $date))
+            ->orderByDesc('date')->orderByDesc('id')
+            ->get();
+
+        $day = $pending->first(fn ($r) => $r->type === 'day');
+        $week = $pending->first(fn ($r) => $r->type === 'week');
+        $candidates = [
+            $day?->shift_start_time ? substr((string) $day->shift_start_time, 0, 5) : null,
+            $week ? UserWeekTimetable::normalizeStarts($week->starts ?? [])[UserWeekTimetable::DAYS[$weekday]] : null,
+        ];
+        foreach ($candidates as $c) {
+            if ($c && $c > $best) {
+                $best = $c;
+            }
+        }
+
+        return $best;
     }
 
     private function humanHours(float $hours): string

@@ -74,13 +74,9 @@ return [
             ],
         ],
         'Schedule' => [
-            'shift.edit_own' => [
-                'label' => 'Change own shift for a day',
-                'description' => 'Lets a person set a one-day shift change for themselves — a different start time and/or length on a specific date (e.g. start earlier on Friday because they are off Saturday). Today or future dates only. It only moves that day\'s schedule (and the auto clock-out window); it never creates clock-ins or hours, so it cannot inflate time.',
-            ],
             'shift.manage_all' => [
-                'label' => 'Change anyone\'s shift for a day',
-                'description' => 'Set or remove a one-day shift change for any employee, including backdated days — e.g. to approve a teammate\'s adjusted day. Every change is recorded in the audit history.',
+                'label' => 'Approve and set shift times',
+                'description' => 'Approves or rejects employees\' shift change requests (a one-day start change or a weekly timetable, e.g. for students whose classes move), and can set anyone\'s timetable or day directly, including past days. Changes the start only: daily hours stay, so the expected clock-out moves with it. Cannot approve or directly change their own schedule. Every change is recorded in the audit history.',
             ],
         ],
         'Work Diary' => [
