@@ -506,11 +506,11 @@ export default function Dashboard({ auth, shiftOptions = [] }) {
     // Leaderboard "this week": fetch the ranged totals only when that view + range
     // is actually open ("today" derives from the live summary already in hand).
     useEffect(() => {
-        if (!canViewTeam || teamTab !== 'leaderboard' || lbRange !== 'week') return undefined;
+        if (!canViewTeam || teamTab !== 'leaderboard' || lbRange === 'today') return undefined;
         let cancelled = false;
         setLbLoading(true);
         axios
-            .get('/time-entries/team-activity', { params: { range: 'week' } })
+            .get('/time-entries/team-activity', { params: { range: lbRange } })
             .then((res) => {
                 if (!cancelled) setLbWeekRows(res.data.employees || []);
             })
@@ -1021,7 +1021,7 @@ export default function Dashboard({ auth, shiftOptions = [] }) {
                                                 : teamTab === 'live'
                                                     ? 'Who’s clocked in and working right now.'
                                                     : teamTab === 'leaderboard'
-                                                        ? `Most tracked time · ${lbRange === 'week' ? 'this week' : 'today'}`
+                                                        ? `Most tracked time · ${lbRange === 'week' ? 'this week' : lbRange === 'yesterday' ? 'yesterday' : 'today'}`
                                                         : (isTodayTable ? 'Work, break, and attendance status — right now.' : `Tracked, in-office and activity · ${tableRangeLabel}`)}
                                     </p>
                                 </div>
@@ -1077,7 +1077,7 @@ export default function Dashboard({ auth, shiftOptions = [] }) {
 
                                     {teamTab === 'leaderboard' && (
                                         <div className="flex rounded-lg border border-slate-700 bg-slate-800/60 p-0.5">
-                                            {[['today', 'Today'], ['week', 'This week']].map(([key, label]) => (
+                                            {[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week']].map(([key, label]) => (
                                                 <button
                                                     key={key}
                                                     type="button"
@@ -1146,7 +1146,7 @@ export default function Dashboard({ auth, shiftOptions = [] }) {
                         ) : teamTab === 'live' ? (
                             !dashboardLoaded ? teamLoading : <LiveBoardView employees={employeesData} />
                         ) : teamTab === 'leaderboard' ? (
-                            <LeaderboardView rows={leaderboardRows} loading={lbRange === 'week' && lbLoading} rangeLabel={lbRange === 'week' ? 'this week' : 'today'} />
+                            <LeaderboardView rows={leaderboardRows} loading={lbRange !== 'today' && lbLoading} rangeLabel={lbRange === 'week' ? 'this week' : lbRange === 'yesterday' ? 'yesterday' : 'today'} />
                         ) : (
                             isTodayTable ? todayStatusBody : rangedBody
                         )}

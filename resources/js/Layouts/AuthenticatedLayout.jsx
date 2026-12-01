@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
@@ -108,6 +108,19 @@ function NavGroup({ label, icon: Icon, items }) {
 
 export default function Authenticated({ user, header, children }) {
     const [showingNavigationDropdown, setShowingNavigationDropdown] = useState(false);
+
+    // Publish the top bar's real height so a page's own sticky filter bar can
+    // sit right under it (the bar wraps to two lines on narrower screens).
+    const navRef = useRef(null);
+    useEffect(() => {
+        const el = navRef.current;
+        if (!el || typeof ResizeObserver === 'undefined') return undefined;
+        const set = () => document.documentElement.style.setProperty('--app-nav-h', `${el.offsetHeight}px`);
+        set();
+        const ro = new ResizeObserver(set);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
     const can = (permission) => user?.is_super_admin || user?.permissions?.includes(permission);
     const canCreateManualWorkHour = user?.can_create_manual_work_hour ?? true;
     const feedback = usePage().props.feedback || { can_manage: false, open_count: 0, unseen_count: 0 };
@@ -161,7 +174,7 @@ export default function Authenticated({ user, header, children }) {
 
     return (
         <div className="min-h-screen bg-slate-950 text-slate-100">
-            <nav className="sticky top-0 z-50 border-b border-slate-800 bg-slate-950/95 shadow-lg shadow-slate-950/30 backdrop-blur">
+            <nav ref={navRef} className="sticky top-0 z-50 border-b border-slate-800 bg-slate-950/95 shadow-lg shadow-slate-950/30 backdrop-blur">
                 <div className="w-full px-4 sm:px-6 lg:px-8">
                     <div className="flex h-16 items-center justify-between gap-4">
                         <div className="flex min-w-0 items-center gap-3 xl:gap-5">

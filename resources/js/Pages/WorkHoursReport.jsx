@@ -59,6 +59,7 @@ const LEGACY_RANGE = { week: 'this_week', month: 'this_month' };
 const RANGE_PRESETS = [
     ['all', 'All dates'],
     ['today', 'Today'],
+    ['yesterday', 'Yesterday'],
     ['this_week', 'Current week'],
     ['last_week', 'Last week'],
     ['this_month', 'Current month'],

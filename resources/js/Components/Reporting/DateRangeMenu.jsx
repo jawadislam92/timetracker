@@ -35,6 +35,7 @@ export function presetSpans(today) {
     const lastMonthEnd = new Date(t.getFullYear(), t.getMonth(), 0);
     return {
         today: [today, today],
+        yesterday: [iso(add(t, -1)), iso(add(t, -1))],
         this_week: [iso(monday), today],
         last_week: [iso(add(monday, -7)), iso(add(monday, -1))],
         last_4_weeks: [iso(add(monday, -28)), iso(add(monday, -1))],

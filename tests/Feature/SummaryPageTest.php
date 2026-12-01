@@ -59,7 +59,7 @@ class SummaryPageTest extends TestCase
         $this->hours($designer, '2026-09-20', 'tracker', 4, $client->id);  // previous period
         $this->hours($designer, '2026-09-21', 'office_work', 4);           // previous period
 
-        $this->actingAs($this->viewer())->get('/summary')
+        $this->actingAs($this->viewer())->get('/summary?range=last_4_weeks')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Summary/Index')
@@ -84,6 +84,13 @@ class SummaryPageTest extends TestCase
     public function test_presets_and_custom_ranges_resolve_safely(): void
     {
         $viewer = $this->viewer();
+
+        // No range picked: the current month to date.
+        $this->actingAs($viewer)->get('/summary')
+            ->assertInertia(fn (Assert $page) => $page->where('range', 'this_month')->where('start', '2026-10-01')->where('end', '2026-10-27'));
+
+        $this->actingAs($viewer)->get('/summary?range=yesterday')
+            ->assertInertia(fn (Assert $page) => $page->where('start', '2026-10-26')->where('end', '2026-10-26'));
 
         $this->actingAs($viewer)->get('/summary?range=this_week')
             ->assertInertia(fn (Assert $page) => $page->where('start', '2026-10-26')->where('end', '2026-10-27'));

@@ -71,7 +71,7 @@ class OwnerRoleTest extends TestCase
             WorkHour::create(['user_id' => $u->id, 'date' => now()->subWeek()->toDateString(), 'hours' => 2, 'description' => 'x', 'work_type' => 'admin', 'source' => 'manual']);
         }
 
-        $props = $this->actingAs($owner)->get(route('summary.index'))->assertOk()->viewData('page')['props'];
+        $props = $this->actingAs($owner)->get(route('summary.index', ['range' => 'last_4_weeks']))->assertOk()->viewData('page')['props'];
         $names = collect($props['users'])->pluck('name');
         $rowUsers = collect($props['rows'])->map(fn ($r) => $r[0])->unique()->values();
 

@@ -125,6 +125,7 @@ export default function SummaryIndex({ auth, range, start, end, today, previous,
 
     const spans = useMemo(() => presetSpans(today), [today]);
     const rangePresets = [
+        ['yesterday', 'Yesterday'],
         ['this_week', 'Current week'],
         ['last_week', 'Last week'],
         ['last_4_weeks', 'Last 4 weeks'],
@@ -213,7 +214,7 @@ export default function SummaryIndex({ auth, range, start, end, today, previous,
             <TooltipProvider>
                 <PageShell>
                     {/* header */}
-                    <section className="flex flex-col gap-4 border-b border-slate-800 pb-4 xl:flex-row xl:items-end xl:justify-between">
+                    <section className="flex flex-col gap-4 border-b border-slate-800 pb-4 sm:sticky sm:top-[var(--app-nav-h,64px)] sm:z-40 sm:-mx-6 sm:-mt-5 sm:bg-slate-950/95 sm:px-6 sm:pt-5 sm:backdrop-blur lg:-mx-8 lg:px-8 xl:flex-row xl:items-end xl:justify-between">
                         <div className="min-w-0">
                             <nav aria-label="Summary scope" className="flex flex-wrap items-center gap-1 text-sm text-slate-400">
                                 <button type="button" onClick={() => open({ kind: 'company' })} className={scope.kind === 'company' ? 'text-slate-200' : 'hover:text-white'}>

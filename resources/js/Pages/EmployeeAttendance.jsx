@@ -169,6 +169,7 @@ export default function EmployeeAttendance({ auth, serverDate, shiftOptions = []
     const [calendarReview, setCalendarReview] = useState(null);
     const [isReviewingCalendar, setIsReviewingCalendar] = useState(false);
     const [selectedDate, setSelectedDate] = useState(serverDate || new Date().toISOString().split('T')[0]);
+    const todayIso = serverDate || new Date().toISOString().split('T')[0];
     const [selectedMonth, setSelectedMonth] = useState((serverDate || new Date().toISOString().split('T')[0]).slice(0, 7));
     const [showCalendarDialog, setShowCalendarDialog] = useState(false);
     const [isUpdatingCalendar, setIsUpdatingCalendar] = useState(false);
@@ -652,6 +653,20 @@ export default function EmployeeAttendance({ auth, serverDate, shiftOptions = []
                                     />
                                 )}
                             </label>
+                            {!isGridTab && (
+                                <div className="flex rounded-lg border border-slate-700 bg-slate-900 p-0.5">
+                                    {[['Yesterday', shiftIsoDate(todayIso, -1)], ['Today', todayIso]].map(([label, day]) => (
+                                        <button
+                                            key={label}
+                                            type="button"
+                                            onClick={() => setSelectedDate(day)}
+                                            className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${selectedDate === day ? 'bg-orange-500/20 text-orange-300' : 'text-slate-300 hover:text-white'}`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             {canManualMark && isGridTab && (
                                 <>
                                     <button

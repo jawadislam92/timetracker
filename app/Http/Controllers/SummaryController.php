@@ -24,14 +24,14 @@ class SummaryController extends Controller
     /** Hours charged to a client. Everything else is internal. */
     public const BILLABLE_TYPES = ['tracker', 'manual', 'outside_of_upwork', 'fixed'];
 
-    public const RANGES = ['this_week', 'last_week', 'last_4_weeks', 'this_month', 'last_month', 'last_30_days', 'custom'];
+    public const RANGES = ['yesterday', 'this_week', 'last_week', 'last_4_weeks', 'this_month', 'last_month', 'last_30_days', 'custom'];
 
     /** Longest custom range; keeps the payload a few thousand rows. */
     private const MAX_DAYS = 186;
 
     public function index(Request $request)
     {
-        $range = in_array($request->input('range'), self::RANGES, true) ? $request->input('range') : 'last_4_weeks';
+        $range = in_array($request->input('range'), self::RANGES, true) ? $request->input('range') : 'this_month';
         [$start, $end] = $this->resolveRange($range, $request->input('start'), $request->input('end'));
 
         $days = $start->diffInDays($end) + 1;
@@ -186,6 +186,7 @@ class SummaryController extends Controller
         $monday = $today->copy()->startOfWeek(Carbon::MONDAY);
 
         return match ($range) {
+            'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
             'this_week' => [$monday, $today],
             'last_week' => [$monday->copy()->subWeek(), $monday->copy()->subDay()],
             'this_month' => [$today->copy()->startOfMonth(), $today],

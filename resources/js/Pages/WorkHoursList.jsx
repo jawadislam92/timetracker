@@ -42,6 +42,10 @@ const getDateRange = (filter) => {
 
     if (filter === 'today') {
         start = end = formatDateLocal(today);
+    } else if (filter === 'yesterday') {
+        const y = new Date(today);
+        y.setDate(y.getDate() - 1);
+        start = end = formatDateLocal(y);
     } else if (filter === 'week') {
         const dayOfWeek = today.getDay();
         const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
@@ -270,7 +274,7 @@ export default function WorkHoursList({
                 key: 'date',
                 label: dateFilter === 'custom' && customStartDate && customEndDate
                     ? `Date: ${formatDateLocal(customStartDate)} to ${formatDateLocal(customEndDate)}`
-                    : `Date: ${dateFilter === 'week' ? 'This Week' : dateFilter === 'month' ? 'This Month' : 'Today'}`,
+                    : `Date: ${dateFilter === 'week' ? 'This Week' : dateFilter === 'month' ? 'This Month' : dateFilter === 'yesterday' ? 'Yesterday' : 'Today'}`,
                 onRemove: () => removeFilterValue('date'),
             }]
             : []),
@@ -482,6 +486,7 @@ export default function WorkHoursList({
                                             {[
                                                 ['all', 'All Dates'],
                                                 ['today', 'Today'],
+                                                ['yesterday', 'Yesterday'],
                                                 ['week', 'This Week'],
                                                 ['month', 'This Month'],
                                                 ['custom', 'Custom'],

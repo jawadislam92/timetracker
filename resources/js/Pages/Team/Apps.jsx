@@ -13,6 +13,7 @@ function fmtHm(seconds) {
 
 const RANGES = [
     { value: 'today', label: 'Today' },
+    { value: 'yesterday', label: 'Yesterday' },
     { value: '7d', label: 'Last 7 days' },
     { value: '30d', label: 'Last 30 days' },
 ];

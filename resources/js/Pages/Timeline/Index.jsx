@@ -70,6 +70,12 @@ function isoFromDate(date, day) {
     return d.toISOString().slice(0, 10);
 }
 
+/** Today's date on this computer's calendar (toISOString would give UTC). */
+function localToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function shiftDate(iso, deltaDays) {
     const d = new Date(iso);
     d.setDate(d.getDate() + deltaDays);
@@ -797,7 +803,10 @@ export default function TimelineIndex({
                             <button type="button" onClick={() => reload(shiftDate(activeDate, 1))} className="rounded p-1 text-slate-300 hover:bg-white/10 hover:text-white" aria-label="Next day">
                                 <ChevronRight className="h-4 w-4" />
                             </button>
-                            <button type="button" onClick={() => reload(new Date().toISOString().slice(0, 10))} className="ml-2 rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                            <button type="button" onClick={() => reload(shiftDate(localToday(), -1))} className="ml-2 rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                                Yesterday
+                            </button>
+                            <button type="button" onClick={() => reload(localToday())} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800">
                                 Today
                             </button>
                         </div>
