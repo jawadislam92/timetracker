@@ -222,12 +222,8 @@ class WorkHourController extends Controller
         // that lived on other pages.
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('description', 'like', "%{$search}%")
-                    ->orWhere('tracker', 'like', "%{$search}%")
-                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"));
-            });
+            // Whole words from their start, so "Ester" no longer matches "Yesterday".
+            \App\Support\WordSearch::apply($query, $search, ['description', 'tracker'], ['user' => 'name', 'client' => 'name']);
         }
 
         // Grand total of hours across ALL matching rows (every page), so the
@@ -689,12 +685,8 @@ class WorkHourController extends Controller
         // that lived on other pages.
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('description', 'like', "%{$search}%")
-                    ->orWhere('tracker', 'like', "%{$search}%")
-                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"));
-            });
+            // Whole words from their start, so "Ester" no longer matches "Yesterday".
+            \App\Support\WordSearch::apply($query, $search, ['description', 'tracker'], ['user' => 'name', 'client' => 'name']);
         }
 
         // True totals for every matching row — the footer used to add up only
