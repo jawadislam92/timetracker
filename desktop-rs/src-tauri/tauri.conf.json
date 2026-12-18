@@ -19,5 +19,10 @@
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
-  "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico", "icons/icon.png"] }
+  "plugins": { "deep-link": { "desktop": { "schemes": ["timetracker"] } } },
+  "bundle": {
+    "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico", "icons/icon.png"],
+    "publisher": "Sparking Asia", "shortDescription": "SA Track desktop time tracker",
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "installer.nsh" } }
+  }
 }

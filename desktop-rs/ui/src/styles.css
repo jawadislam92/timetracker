@@ -104,6 +104,24 @@ h2 { font-size: 13px; font-weight: 600; color: var(--soft); }
 .now-text strong, .now-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-text small { font-size: 13px; color: var(--soft); margin-top: 3px; }
 
+.note-line { width: 100%; margin: 1px 0 0 -8px; padding: 3px 8px; border: 1px solid transparent; border-radius: 7px; background: none; user-select: text; text-overflow: ellipsis; transition: border-color .2s, background-color .2s; }
+.note-line:hover { border-color: var(--line); }
+.note-line:focus { outline: none; border-color: var(--accent); background: var(--panel); }
+
+/* Mini timer */
+.mini { flex: 1; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 18px; animation: rise .3s var(--ease); }
+.mini-text { flex: 1; min-width: 0; }
+.mini .clock { font-size: 42px; font-weight: 400; margin: 0 0 5px -1px; pointer-events: none; }
+.mini .state { font-size: 13px; }
+.mini .state i { flex: none; }
+.mini .state span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini .state * { pointer-events: none; }
+.mini .chrome { border-radius: 10px; }
+.mini-button { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--state); color: var(--bg); transition: transform .18s var(--ease), opacity .2s; }
+.mini-button path { fill: currentColor; }
+.mini-button:active:not(:disabled) { transform: scale(.94); }
+.mini-button:disabled { opacity: .5; }
+
 /* Controls */
 .field { width: 100%; height: 42px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); user-select: text; transition: border-color .2s, background-color .2s; }
 .field:hover { border-color: var(--faint); }

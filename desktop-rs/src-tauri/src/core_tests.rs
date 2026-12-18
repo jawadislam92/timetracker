@@ -205,3 +205,43 @@ fn sign_in_errors_are_readable() {
     let bad = r.core.handle("auth:login", &json!({ "email": "a", "password": "b", "apiBaseUrl": "javascript:1" })).unwrap_err();
     assert!(bad.contains("should look like"));
 }
+
+#[test]
+fn a_note_changed_while_tracking_is_sent_with_the_stop() {
+    let r = rig();
+    r.core.start(&json!({ "task_note": "Design" })).unwrap();
+    r.core.handle("tracker:note", &json!("  Contact form ")).unwrap();
+    assert_eq!(r.core.handle("tracker:note", &json!("   ")).unwrap()["session"]["task_note"], "Contact form", "an empty note changes nothing");
+    r.core.stop(None);
+    assert!(r.server.bodies("/sessions/500/stop")[0].contains("Contact form"));
+}
+
+#[test]
+fn working_while_clocked_in_without_tracking_gives_a_reminder() {
+    let r = rig();
+    let notified = || lock(&r.events).iter().filter(|e| *e == "notify").count();
+    let five_minutes = || *lock(&r.core.forgotten) = Forgotten::nearly_due();
+    r.server.reply("/time-clock", 200, json!({ "last_action": "clock_in" }));
+    r.core.handle("clock:status", &Value::Null).unwrap();
+
+    five_minutes();
+    r.core.remind(0);
+    assert_eq!(notified(), 1);
+
+    r.core.start(&json!({})).unwrap();
+    five_minutes();
+    r.core.remind(0);
+    assert_eq!(notified(), 1, "nothing to say while the clock runs");
+    r.core.stop(None);
+
+    r.core.handle("prefs:set", &json!({ "remindToTrack": false })).unwrap();
+    five_minutes();
+    r.core.remind(0);
+    assert_eq!(notified(), 1, "can be switched off");
+
+    r.core.handle("prefs:set", &json!({ "remindToTrack": true })).unwrap();
+    r.core.handle("clock:act", &json!("clock_out")).unwrap();
+    five_minutes();
+    r.core.remind(0);
+    assert_eq!(notified(), 1, "never after clocking out");
+}

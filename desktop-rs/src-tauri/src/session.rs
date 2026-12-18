@@ -170,6 +170,41 @@ impl Engine {
     }
 }
 
+/// Notices someone working while the clock is not running: clocked in without
+/// starting, or back from a break without pressing Resume.
+#[derive(Default)]
+pub struct Forgotten {
+    working_ms: i64,
+    last_ms: i64,
+    reminded: bool,
+}
+
+pub const REMIND_AFTER_MS: i64 = 5 * 60_000;
+pub const REMIND_AGAIN_MS: i64 = 15 * 60_000;
+
+impl Forgotten {
+    #[cfg(test)]
+    pub fn nearly_due() -> Self { Self { working_ms: REMIND_AFTER_MS, ..Self::default() } }
+
+    /// Call every second. `uncounted` = on shift with the clock not running.
+    /// Returns true when it is time to remind. Only time at the PC counts, so
+    /// nobody comes back to a pile of messages.
+    pub fn tick(&mut self, now_ms: i64, uncounted: bool, idle_secs: u64) -> bool {
+        let delta = (now_ms - self.last_ms).clamp(0, MAX_TICK_MS);
+        self.last_ms = now_ms;
+        if !uncounted {
+            self.working_ms = 0;
+            self.reminded = false;
+            return false;
+        }
+        if idle_secs < 60 { self.working_ms += delta; }
+        if self.working_ms < if self.reminded { REMIND_AGAIN_MS } else { REMIND_AFTER_MS } { return false; }
+        self.working_ms = 0;
+        self.reminded = true;
+        true
+    }
+}
+
 /// Share of the interval in which the person was not idle, 0 to 100.
 pub fn activity_percent(idle_secs: u64, elapsed_secs: u64) -> i64 {
     if elapsed_secs == 0 {
@@ -289,6 +324,22 @@ mod tests {
         assert_eq!(e.idle_notice(0, 3.0), IdleNotice::Clear);
         assert_eq!(e.idle_notice(0, 3.0), IdleNotice::None);
         assert_eq!(e.idle_notice(999, 0.0), IdleNotice::None, "auto-pause off means no warning");
+    }
+
+    #[test]
+    fn reminds_after_five_minutes_of_work_then_every_fifteen() {
+        let mut f = Forgotten::default();
+        let at: Vec<i64> = (1..=2400).filter(|s| f.tick(s * 1000, true, 0)).collect();
+        assert_eq!(at, [300, 1200, 2100]);
+        assert!(!f.tick(2_401_000, false, 0));
+        let again: Vec<i64> = (2402..=2800).filter(|s| f.tick(s * 1000, true, 0)).collect();
+        assert_eq!(again, [2701], "starting the clock resets the wait");
+    }
+
+    #[test]
+    fn never_reminds_an_empty_chair() {
+        let mut f = Forgotten::default();
+        assert!(!(1..=7200).any(|s| f.tick(s * 1000, true, 600)));
     }
 
     #[test]

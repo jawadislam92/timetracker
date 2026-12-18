@@ -71,6 +71,7 @@ impl Store {
             "autoStartTracking": false,
             "notifyScreenshot": null, // null = follow the team setting
             "idleNotifications": true,
+            "remindToTrack": true,
             "minimizeToTray": false,
             "theme": "cinematic",
         });

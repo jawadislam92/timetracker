@@ -9,6 +9,9 @@ is a small React page. The Electron app in `../desktop` is separate and unchange
 - `npm run dev`: the real app against `http://127.0.0.1:8095`.
 - `npm test`: Rust tests.
 - `npm run build`: `src-tauri/target/release/sa-track.exe`. Uses the live site.
+- `npm run installer`: the same, plus the installer in `src-tauri/target/release/bundle/nsis`.
+  Needs Tauri's NSIS tools (downloaded from GitHub the first time). It installs for one
+  Windows user, beside the Electron app, and takes over its shortcut and `timetracker://` links.
 
 For safe testing set `SATRACK_URL` (server) and `SATRACK_DATA_DIR` (settings and queue).
 
@@ -23,9 +26,10 @@ For safe testing set `SATRACK_URL` (server) and `SATRACK_DATA_DIR` (settings and
 ## Rules worth keeping
 - A break never resumes by itself, even if it began during an idle pause.
 - Only counts of key presses and clicks are kept, never which keys.
+- Reminders count only time at the PC with the clock stopped, so an empty chair gets none.
 - Nothing on screen animates forever. The app is open all day.
 - Never point this app at the Electron update feed (`latest.yml`): it would
   replace itself with the Electron app.
 
 ## Not built yet
-Installer, code signing, automatic updates, `timetracker://` registration, Mac.
+Code signing (Windows warns about an unknown publisher), automatic updates, Mac.

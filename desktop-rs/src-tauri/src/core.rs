@@ -22,7 +22,7 @@ use crate::{
     api::{Api, ApiError, ApiResult},
     lock,
     queue::{Counts, Kind, Pending, Queue, WindowInfo},
-    session::{activity_percent, Engine, IdleNotice, PauseReason, Session, Tick},
+    session::{activity_percent, Engine, Forgotten, IdleNotice, PauseReason, Session, Tick},
     store::{merge, Store},
     win::{collector, input, screen, startup, window},
 };
@@ -58,6 +58,7 @@ pub struct Core {
     api: Api,
     emit: Emit,
     engine: Mutex<Engine>,
+    forgotten: Mutex<Forgotten>,
     queue: Mutex<Queue>,
     settings: Mutex<Value>,
     schedule: Mutex<Schedule>,
@@ -93,6 +94,7 @@ impl Core {
             api: Api::new(store.clone(), default_url),
             dir, store, emit,
             engine: Mutex::default(),
+            forgotten: Mutex::default(),
             queue: Mutex::new(queue),
             settings: Mutex::new(json!({
                 "screenshot_interval_min_seconds": 300, "screenshot_interval_max_seconds": 600,
@@ -314,6 +316,14 @@ impl Core {
         self.changed();
     }
 
+    /// Change what the running session is about. Sent with the stop.
+    fn set_note(&self, text: &str) {
+        let text: String = text.trim().chars().take(1000).collect();
+        if text.is_empty() { return; }
+        if let Some(s) = lock(&self.engine).session.as_mut() { s.task_note = Some(text); }
+        self.changed();
+    }
+
     // ---- Clock thread ---------------------------------------------------
 
     fn clock_step(&self) {
@@ -349,6 +359,22 @@ impl Core {
             IdleNotice::Clear => self.warn("", "info"),
             IdleNotice::None => {}
         }
+        self.remind(idle);
+    }
+
+    fn remind(&self, idle: u64) {
+        let on_shift = matches!(lock(&self.last_clock_action).as_deref(), Some("clock_in" | "break_end"));
+        let paused = lock(&self.engine).session.as_ref().map(|s| s.paused);
+        let text = match paused {
+            None => "You are clocked in but not tracking, so this time is not being counted.",
+            Some(Some(PauseReason::Break)) => "Your break is over but tracking is still paused. Press Resume to continue.",
+            _ => "",
+        };
+        let uncounted = on_shift && !text.is_empty() && self.store.token().is_some();
+        if !lock(&self.forgotten).tick(self.mono(), uncounted, idle) { return; }
+        if self.store.prefs()["remindToTrack"] == false { return; }
+        self.warn(text, "warn");
+        (self.emit)("notify", json!(text));
     }
 
     // ---- Capture thread -------------------------------------------------
@@ -691,7 +717,11 @@ impl Core {
             "meta:week" => read("/sessions/week", "days")?,
             "meta:recent" => read("/sessions/recent-clients", "clients")?,
 
-            "clock:status" => self.call(|api| api.get("/time-clock")).map_err(|e| e.message)?,
+            "clock:status" => {
+                let res = self.call(|api| api.get("/time-clock")).map_err(|e| e.message)?;
+                *lock(&self.last_clock_action) = res["last_action"].as_str().map(str::to_owned);
+                res
+            }
             "clock:act" => {
                 let action = a.as_str().unwrap_or_default();
                 let res = self.call(|api| api.post("/time-clock", &json!({ "action_type": action }))).map_err(|e| match e.status {
@@ -712,6 +742,7 @@ impl Core {
             "tracker:status" => self.status(),
             "tracker:start" => { self.start(a)?; self.status() }
             "tracker:stop" => { self.stop(a["task_note"].as_str().map(str::to_owned)); self.status() }
+            "tracker:note" => { self.set_note(a.as_str().unwrap_or_default()); self.status() }
             "tracker:resume" => { self.resume(); self.status() }
             _ => return Err(format!("Unknown request: {name}")),
         })

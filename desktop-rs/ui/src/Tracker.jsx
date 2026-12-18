@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call, on } from './bridge.js';
 import { clientOf, crossFade, INTERNAL, liveClock, setTheme, todayRows, withUnconfirmed, WORK_TYPES, workTypesFor } from './lib.js';
-import { BigClock, ClientPicker, DayLine, Icon, Notice, SessionTime, Shift, TitleBar, Today, Week } from './parts.jsx';
+import { BigClock, ClientPicker, DayLine, Glance, Icon, Mini, NoteLine, Notice, SessionTime, Shift, TitleBar, Today, Week } from './parts.jsx';
 
 const EMPTY = { running: false, paused: false, session: null, online: true, pending: {}, settings: {} };
 
@@ -18,6 +18,7 @@ export default function Tracker({ user, server, onLogout }) {
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mini, setMini] = useState(false);
   const autoStarted = useRef(false);
   const lastStart = `lastStart:${user?.id}`;
 
@@ -34,6 +35,12 @@ export default function Tracker({ user, server, onLogout }) {
     liveClock.set(next.session?.total_seconds ?? 0);
     setStatus(next);
   }, []);
+
+  // ---- Mini timer ----
+
+  const showMini = (small) => call('app:mini', small).then(() => setMini(small)).catch((e) => say(e.message, 'error'));
+  // Signing out, or being signed out, needs the full window.
+  useEffect(() => () => { call('app:mini', false).catch(() => {}); }, []);
 
   // ---- Loading and staying up to date ----
 
@@ -83,10 +90,10 @@ export default function Tracker({ user, server, onLogout }) {
 
   // "Start" links on the website fill in the form. They never start tracking.
   useEffect(() => {
-    const fill = (link) => link && setForm((f) => {
+    const fill = (link) => link && (showMini(false), setForm((f) => {
       const client = clients.find((c) => c.id === link.client_id);
       return { client_id: client?.id ?? f.client_id, work_type: client ? workTypesFor(client)[0] : f.work_type, task_note: link.task_note || f.task_note };
-    });
+    }));
     if (clients.length > INTERNAL.length) call('app:link').then(fill).catch(() => {});
     return on('deeplink', fill);
   }, [clients]);
@@ -159,7 +166,7 @@ export default function Tracker({ user, server, onLogout }) {
 
   const sessions = useMemo(() => withUnconfirmed(loaded, stopped), [loaded, stopped]);
   const saved = useMemo(() => sessions.reduce((n, s) => (s.id === session?.id ? n : n + Number(s.total_seconds || 0)), 0), [sessions, session?.id]);
-  const rows = useMemo(() => todayRows(sessions, session, clients), [sessions, session?.id, clients]);
+  const rows = useMemo(() => todayRows(sessions, session, clients), [sessions, session?.id, session?.task_note, clients]);
   const state = !running ? (onBreak ? 'break' : 'ready') : !paused ? 'tracking' : onBreak ? 'break' : 'paused';
   const heading = { tracking: 'Tracking', paused: session?.pause_reason === 'idle' ? 'Paused while you are away' : 'Paused, press Resume to continue', break: 'On a break', ready: working ? 'Ready when you are' : 'Tracked today' }[state];
   const canSwitch = !busy && working && !(running && onBreak);
@@ -171,9 +178,32 @@ export default function Tracker({ user, server, onLogout }) {
     ? { tone: 'warn', text: 'Offline', detail: `${waiting} items are saved on this PC and will be sent when you are back online.` }
     : waiting > 3 ? { tone: 'info', text: `Sending ${waiting}`, detail: 'Uploading saved work.' } : { tone: 'good', text: 'Up to date', detail: 'Everything has been sent.' };
 
+  const resume = () => attempt(async () => take(await call('tracker:resume')));
+  const stop = () => attempt(async () => take(await call('tracker:stop', {})));
+  const name = runningClient?.name || 'Tracking';
+  const saveNote = (text) => attempt(async () => {
+    take(await call('tracker:note', text));
+    setForm((f) => ({ ...f, task_note: text }));
+  });
+  const glance = <Glance {...{ saved, state, name, running }} canResume={paused && !onBreak} />;
+
+  if (mini) {
+    const problem = ['error', 'warn'].includes(notice?.tone) && notice.text;
+    const action = !running ? null
+      : !paused ? { icon: 'stop', label: 'Stop tracking', run: stop }
+        : onBreak ? { icon: 'play', label: 'End break', run: () => act('break_end') } : { icon: 'play', label: 'Resume tracking', run: resume };
+    return (
+      <div className="app" data-state={state}>
+        {glance}
+        <Mini {...{ saved, action, busy }} title={problem || (state === 'tracking' ? name : state === 'break' ? 'On a break' : running ? `Paused · ${name}` : 'Not tracking')} detail={problem || session?.task_note} onExpand={() => showMini(false)} />
+      </div>
+    );
+  }
+
   return (
     <div className="app" data-state={state}>
-      <TitleBar sync={sync} onSettings={() => setSettingsOpen(true)} />
+      {glance}
+      <TitleBar sync={sync} onMini={() => showMini(true)} onSettings={() => setSettingsOpen(true)} />
       <main className="board">
         <section className="stage">
           <p className="state"><i />{heading}</p>
@@ -183,14 +213,14 @@ export default function Tracker({ user, server, onLogout }) {
           {running ? (
             <div className="now" key="now">
               <div className="now-text">
-                <strong>{runningClient?.name || 'Tracking'}</strong>
-                <span>{session.task_note}</span>
+                <strong>{name}</strong>
+                <NoteLine note={session.task_note} onSave={saveNote} />
                 <small>{WORK_TYPES[session.work_type]} · this session <SessionTime /> · activity <span className="num">{session.activity_percent}%</span></small>
               </div>
               {paused && (onBreak
                 ? <button className="button primary" disabled={busy} onClick={() => act('break_end')}>End break</button>
-                : <button className="button primary" disabled={busy} onClick={() => attempt(async () => take(await call('tracker:resume')))}>Resume</button>)}
-              <button className={paused ? 'button' : 'button primary'} disabled={busy} onClick={() => attempt(async () => take(await call('tracker:stop', {})))}>Stop</button>
+                : <button className="button primary" disabled={busy} onClick={resume}>Resume</button>)}
+              <button className={paused ? 'button' : 'button primary'} disabled={busy} onClick={stop}>Stop</button>
             </div>
           ) : (
             <form className="now" key="form" onSubmit={start}>
@@ -287,6 +317,7 @@ function Settings({ open, onClose, user, server, prefs, setPrefs, team = {}, run
         <Switch label="Start tracking when the app opens" hint="Continues your last client once you are clocked in" on={prefs.autoStartTracking} onChange={(v) => save({ autoStartTracking: v })} />
         <Switch label="Hide to the tray when minimized" on={prefs.minimizeToTray} onChange={(v) => save({ minimizeToTray: v })} />
         <Switch label="Tell me before pausing for inactivity" on={prefs.idleNotifications !== false} onChange={(v) => save({ idleNotifications: v })} />
+        <Switch label="Remind me if I forget to track" hint="When you are clocked in and working but the timer is not running" on={prefs.remindToTrack !== false} onChange={(v) => save({ remindToTrack: v })} />
         <Switch label="Tell me when a screenshot is taken" on={prefs.notifyScreenshot ?? team.notify_on_screenshot} onChange={(v) => save({ notifyScreenshot: v })} />
 
         <h2>Set by your admin</h2>

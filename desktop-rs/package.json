@@ -8,6 +8,7 @@
     "ui:build": "vite build",
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
+    "installer": "tauri build",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {

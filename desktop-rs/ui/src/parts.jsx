@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { win } from './bridge.js';
+import { call, win } from './bridge.js';
 import { clockText, shortTime, useLiveMinutes, useLiveSeconds, WORK_TYPES } from './lib.js';
 
 const DAY_GOAL = 8 * 3600;
@@ -8,6 +8,10 @@ const PATHS = {
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   minimize: 'M6 12h12',
   maximize: 'M7 7h10v10H7z',
+  mini: 'M4 5h16v14H4zM12 12h6v5h-6z',
+  expand: 'M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6',
+  stop: 'M8 8h8v8H8z',
+  play: 'M9 7l8 5-8 5z',
   close: 'M7 7l10 10M17 7L7 17',
   chevron: 'M7 10l5 5 5-5',
   search: 'M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M16 16l4 4',
@@ -33,13 +37,14 @@ function Mark() {
   );
 }
 
-export function TitleBar({ sync, onSettings }) {
+export function TitleBar({ sync, onSettings, onMini }) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       <Mark />
       <span className="app-name" data-tauri-drag-region>SA Track</span>
       <span className="grow" data-tauri-drag-region />
       {sync && <span className={`sync ${sync.tone}`} title={sync.detail}><i />{sync.text}</span>}
+      {onMini && <button className="chrome" onClick={onMini} aria-label="Mini timer" title="Mini timer: stays above other windows"><Icon name="mini" /></button>}
       {onSettings && <button className="chrome" onClick={onSettings} aria-label="Settings"><Icon name="settings" /></button>}
       <button className="chrome" onClick={win.minimize} aria-label="Minimize"><Icon name="minimize" size={16} /></button>
       <button className="chrome" onClick={win.toggle} aria-label="Maximize"><Icon name="maximize" size={16} /></button>
@@ -72,6 +77,45 @@ export function BigClock({ saved }) {
   );
 }
 
+/** Small timer that stays above other windows. Drag it anywhere. */
+export function Mini({ saved, title, detail, action, busy, onExpand }) {
+  return (
+    <main className="mini" data-tauri-drag-region>
+      <div className="mini-text" data-tauri-drag-region>
+        <BigClock saved={saved} />
+        <p className="state" title={detail} data-tauri-drag-region><i /><span>{title}</span></p>
+      </div>
+      {action && <button className="mini-button" disabled={busy} onClick={action.run} aria-label={action.label} title={action.label}><Icon name={action.icon} size={22} /></button>}
+      <button className="chrome" onClick={onExpand} aria-label="Full window" title="Full window"><Icon name="expand" /></button>
+    </main>
+  );
+}
+
+/** What is being worked on. Click to change it while the clock runs. */
+export function NoteLine({ note, onSave }) {
+  const [text, setText] = useState(note || '');
+  const cancelled = useRef(false);
+  useEffect(() => setText(note || ''), [note]);
+  const done = () => {
+    const next = text.trim();
+    if (!cancelled.current && next && next !== note) onSave(next); else setText(note || '');
+    cancelled.current = false;
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') cancelled.current = true;
+    if (e.key === 'Escape' || e.key === 'Enter') e.currentTarget.blur();
+  };
+  return <input className="note-line" value={text} maxLength={1000} aria-label="What you are working on" title="Click to change" onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={onKey} />;
+}
+
+/** Keeps the taskbar and tray text up to date, once a minute. Draws nothing. */
+export function Glance({ saved, state, name, canResume, running }) {
+  const total = shortTime(saved + useLiveMinutes());
+  const text = { tracking: `${total} · ${name}`, paused: `Paused · ${total} · ${name}`, break: `On break · ${total} today`, ready: `SA Track · ${total} today` }[state];
+  useEffect(() => { call('app:glance', { text, resume: canResume, stop: running }).catch(() => {}); }, [text, canResume, running]);
+  return null;
+}
+
 /** Progress through an eight-hour day, with a mark for each hour. */
 export function DayLine({ saved }) {
   const total = saved + useLiveMinutes();
@@ -101,7 +145,7 @@ export function ClientPicker({ clients, value, onChange, disabled }) {
   const selected = clients.find((c) => c.id === value);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? clients.filter((c) => c.name.toLowerCase().includes(q)) : clients;
+    return q ? clients.filter((c) => `${c.name} ${c.upwork_profile_name || ''}`.toLowerCase().includes(q)) : clients;
   }, [clients, query]);
 
   useEffect(() => {
@@ -136,7 +180,7 @@ export function ClientPicker({ clients, value, onChange, disabled }) {
         <div className="pop" onKeyDown={onKey}>
           <label className="pop-search">
             <Icon name="search" size={16} />
-            <input autoFocus value={query} placeholder="Search clients" onChange={(e) => { setQuery(e.target.value); setActive(0); }} />
+            <input autoFocus value={query} placeholder="Search clients or profiles" onChange={(e) => { setQuery(e.target.value); setActive(0); }} />
           </label>
           <div className="pop-list" role="listbox" ref={list}>
             {found.slice(0, 200).map((c, i) => (

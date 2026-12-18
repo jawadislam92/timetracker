@@ -41,6 +41,7 @@ const answers = {
   'tracker:status': status,
   'tracker:start': (a) => { session = { id: 99, ...a, started_at: ago(0), total_seconds: 0, pause_reason: null, activity_percent: 82 }; return changed(); },
   'tracker:stop': () => { if (session) today.push({ ...session, id: Math.random(), client_name: clients.find((c) => c.id === session.client_id)?.name }); session = null; emit('tracker:stopped', {}); return changed(); },
+  'tracker:note': (a) => { session.task_note = a; return changed(); },
   'tracker:resume': () => { session.pause_reason = null; return changed(); },
 };
 export const call = async (name, args) => { await new Promise((r) => setTimeout(r, 120)); return answers[name]?.(args) ?? null; };
