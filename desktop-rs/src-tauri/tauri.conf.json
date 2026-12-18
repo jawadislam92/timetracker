@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SA Track",
+  "identifier": "com.sparkingasia.satrack",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://127.0.0.1:5183",
+    "beforeDevCommand": "npm run ui:dev",
+    "beforeBuildCommand": "npm run ui:build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main", "title": "SA Track", "width": 980, "height": 720, "minWidth": 400, "minHeight": 560,
+        "center": true, "decorations": false, "shadow": true, "backgroundColor": "#14110d", "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico", "icons/icon.png"] }
+}
