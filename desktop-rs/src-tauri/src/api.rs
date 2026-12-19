@@ -87,7 +87,7 @@ impl Api {
             Some(429) => "Too many sign-in attempts. Wait a minute and try again.".into(),
             // The server explains deactivated and Owner accounts: show that.
             Some(401 | 422) if e.message.is_empty() || e.message.contains("credentials") => "Incorrect email or password.".into(),
-            Some(401 | 422) => e.message,
+            Some(401 | 403 | 422) => e.message,
             Some(s) => format!("Sign-in failed (server error {s}). Please try again."),
         })
     }

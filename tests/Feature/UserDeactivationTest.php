@@ -52,7 +52,7 @@ class UserDeactivationTest extends TestCase
 
         $this->postJson('/api/desktop/login', [
             'email' => $user->email, 'password' => 'password123!', 'device_name' => 'laptop',
-        ])->assertStatus(422);
+        ])->assertForbidden()->assertJsonPath('message', 'Your account has been deactivated.');
 
         $this->assertSame(0, $user->fresh()->tokens()->count(), 'a deactivated login attempt revokes existing tokens');
     }

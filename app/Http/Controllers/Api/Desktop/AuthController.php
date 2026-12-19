@@ -35,18 +35,16 @@ class AuthController extends Controller
         if (! $user->isActive()) {
             $user->tokens()->delete();
 
-            throw ValidationException::withMessages([
-                'email' => ['Your account has been deactivated.'],
-            ]);
+            // 403, not 422: the Electron app shows "Incorrect email or password"
+            // for every 422, which hides the real reason.
+            abort(403, 'Your account has been deactivated.');
         }
 
         // Owners are not tracked, so they never get a tracker token.
         if ($user->isOwner()) {
             $user->tokens()->delete();
 
-            throw ValidationException::withMessages([
-                'email' => ['Owner accounts are not tracked. Sign in on the website to manage the team.'],
-            ]);
+            abort(403, 'Owner accounts are not tracked. Sign in on the website to manage the team.');
         }
 
         // Allow only one active token per device_name

@@ -61,7 +61,8 @@ async function login({ email, password, deviceName, apiBaseUrl }) {
     if (err.response) {
       const status = err.response.status;
       if (status === 422 || status === 401) {
-        throw new Error('Incorrect email or password.');
+        const reason = err.response.data?.message || '';
+        throw new Error(!reason || /credentials/i.test(reason) ? 'Incorrect email or password.' : reason);
       }
       if (status === 429) {
         throw new Error('Too many sign-in attempts. Please wait a minute and try again.');

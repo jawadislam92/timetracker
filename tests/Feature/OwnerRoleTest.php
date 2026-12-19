@@ -102,7 +102,7 @@ class OwnerRoleTest extends TestCase
 
         $this->postJson('/api/desktop/login', [
             'email' => $owner->email, 'password' => 'correct-horse-battery', 'device_name' => 'pc',
-        ])->assertStatus(422);
+        ])->assertForbidden()->assertJsonPath('message', 'Owner accounts are not tracked. Sign in on the website to manage the team.');
 
         // A token issued before the promotion stops working on its next call.
         $token = $owner->createToken('pc')->plainTextToken;

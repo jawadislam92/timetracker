@@ -200,6 +200,8 @@ fn sign_in_errors_are_readable() {
     assert_eq!(login(), "Incorrect email or password.");
     r.server.reply("/login", 422, json!({ "message": "Your account has been deactivated." }));
     assert_eq!(login(), "Your account has been deactivated.");
+    r.server.reply("/login", 403, json!({ "message": "Owner accounts are not tracked." }));
+    assert_eq!(login(), "Owner accounts are not tracked.");
     r.server.reply("/login", 429, json!({}));
     assert!(login().contains("Wait a minute"));
     let bad = r.core.handle("auth:login", &json!({ "email": "a", "password": "b", "apiBaseUrl": "javascript:1" })).unwrap_err();
