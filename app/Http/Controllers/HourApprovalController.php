@@ -45,7 +45,7 @@ class HourApprovalController extends Controller
                 $first = $rows->first();
                 $user = $first->user;
                 $date = Carbon::parse($first->date);
-                $oldest = $rows->min('created_at');
+                $oldest = $rows->min(fn (WorkHour $w) => $w->approval_requested_at ?? $w->created_at);
 
                 return [
                     'key' => $user->id.'|'.$date->toDateString(),
@@ -65,6 +65,8 @@ class HourApprovalController extends Controller
                     'escalated' => $oldest && Carbon::parse($oldest)->lt($escalateCutoff),
                     'entries' => $rows->map(fn (WorkHour $w) => [
                         'id' => $w->id,
+                        // What the lead saw; a decision is refused if it changed since.
+                        'v' => $w->updated_at?->getTimestamp(),
                         'hours' => round((float) $w->hours, 2),
                         'work_type' => $w->work_type,
                         'type_label' => WorkTypes::LABELS[$w->work_type] ?? $w->work_type,
@@ -121,7 +123,7 @@ class HourApprovalController extends Controller
             'approval_note' => null,
         ]) : 0;
 
-        return back()->with($done ? 'success' : 'error', $done ? $this->countLabel($done).' approved.' : 'Nothing to approve: those entries were already decided or changed.');
+        return back()->with($done ? 'success' : 'error', $done ? $this->countLabel($done).' approved.'.$this->changedNote() : ($this->changedSinceShown ? trim($this->changedNote()) : 'Nothing approved: those entries were already decided.'));
     }
 
     public function reject(Request $request)
@@ -135,10 +137,19 @@ class HourApprovalController extends Controller
             'approval_note' => $note,
         ]) : 0;
 
-        return back()->with($done ? 'success' : 'error', $done ? $this->countLabel($done).' sent back with your note.' : 'Nothing to send back: those entries were already decided or changed.');
+        return back()->with($done ? 'success' : 'error', $done ? $this->countLabel($done).' sent back with your note.'.$this->changedNote() : ($this->changedSinceShown ? trim($this->changedNote()) : 'Nothing sent back: those entries were already decided.'));
     }
 
     /** The requested ids this person may decide: waiting, not their own, and theirs to approve. */
+    private int $changedSinceShown = 0;
+
+    private function changedNote(): string
+    {
+        return $this->changedSinceShown
+            ? ' '.$this->countLabel($this->changedSinceShown).' changed after you opened the page, so '.($this->changedSinceShown === 1 ? 'it was' : 'they were').' left for you to look at again.'
+            : '';
+    }
+
     private function allowedIds(Request $request): array
     {
         $actor = $request->user();
@@ -147,10 +158,19 @@ class HourApprovalController extends Controller
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:2000'],
             'ids.*' => ['integer'],
+            'seen' => ['nullable', 'array'],
         ]);
+        $seen = $data['seen'] ?? [];
 
         $entries = WorkHour::query()->with('user:id,team_lead_id,role')
-            ->whereIn('id', $data['ids'])->pendingApproval()->get(['id', 'user_id']);
+            ->whereIn('id', $data['ids'])->pendingApproval()->get(['id', 'user_id', 'updated_at']);
+
+        // Skip anything edited after the lead opened the page, so nobody
+        // approves 8h having been shown 2h. They see it again on reload.
+        $fresh = $entries->filter(fn (WorkHour $w) => ! array_key_exists($w->id, $seen)
+            || (string) $seen[$w->id] === (string) $w->updated_at?->getTimestamp());
+        $this->changedSinceShown = $entries->count() - $fresh->count();
+        $entries = $fresh;
 
         $allowed = $entries->filter(fn (WorkHour $w) => $w->user && HourApprovals::canApprove($actor, $w->user))->pluck('id')->all();
         abort_if($entries->isNotEmpty() && ! $allowed, 403, 'You can only decide hours for your own team, and never your own.');

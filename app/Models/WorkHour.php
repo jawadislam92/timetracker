@@ -23,10 +23,12 @@ class WorkHour extends Model
         'approved_by',
         'approved_at',
         'approval_note',
+        'approval_requested_at',
     ];
 
     protected $casts = [
         'approved_at' => 'datetime',
+        'approval_requested_at' => 'datetime',
     ];
 
     public const PENDING = 'pending';

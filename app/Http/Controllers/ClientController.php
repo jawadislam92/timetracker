@@ -39,7 +39,7 @@ class ClientController extends Controller
 
             $query = Client::with(['upworkProfile', 'upworkProfiles'])
                 ->withSum([
-                    'workHours as weekly_hours_sum' => fn ($q) => $q->whereBetween('date', [$startOfWeek, $endOfWeek]),
+                    'workHours as weekly_hours_sum' => fn ($q) => $q->countable()->whereBetween('date', [$startOfWeek, $endOfWeek]),
                 ], 'hours')
                 ->orderBy('name');
 

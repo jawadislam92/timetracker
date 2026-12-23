@@ -40,7 +40,7 @@ class HourApprovalReminders extends Command
 
         // Leads: their own team's entries waiting past the reminder day.
         // Grouped in PHP so this runs the same on MySQL and SQLite.
-        $waiting = WorkHour::query()->pendingApproval()->where('created_at', '<', $remindCutoff)
+        $waiting = WorkHour::query()->pendingApproval()->where('approval_requested_at', '<', $remindCutoff)
             ->with('user:id,team_lead_id')
             ->get(['id', 'user_id', 'date'])
             ->filter(fn ($w) => $w->user?->team_lead_id)
@@ -58,7 +58,7 @@ class HourApprovalReminders extends Command
 
         // HR: the "needs you" view of every approve_all holder.
         $hr = User::query()->active()->staff()->get()
-            ->filter(fn (User $u) => ! $u->isSuperAdmin() && in_array('work_hours.approve_all', $u->permissions ?? [], true));
+            ->filter(fn (User $u) => ! $u->isSuperAdmin() && $u->hasPermission('work_hours.approve_all'));
         if ($hr->isEmpty()) {
             // Nobody named as HR: fall back to the Super Admins.
             $hr = User::query()->active()->staff()->where('role', 'super_admin')->get();

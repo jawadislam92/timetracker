@@ -90,6 +90,25 @@ class WorkHourController extends Controller
             ->all();
     }
 
+    /**
+     * Approval filter (only while hour approvals are on): "approved" includes
+     * entries that never needed approval; "waiting" is pending. Returns the
+     * choice so the page can show it.
+     */
+    private function applyApprovalFilter($query, Request $request): array
+    {
+        $selected = HourApprovals::enabled()
+            ? array_values(array_intersect($this->filterValues($request, 'approvals'), ['approved', 'waiting']))
+            : [];
+        if (count($selected) === 1) {
+            $selected[0] === 'waiting'
+                ? $query->where('work_hours.approval_status', WorkHour::PENDING)
+                : $query->where(fn ($q) => $q->whereNull('work_hours.approval_status')->orWhere('work_hours.approval_status', WorkHour::APPROVED));
+        }
+
+        return $selected;
+    }
+
     private function applyCommonFilters($query, array $filters): void
     {
         // Columns are table-qualified because the Report query joins `clients`
@@ -412,9 +431,15 @@ class WorkHourController extends Controller
         // changes the time, day, kind of work or client. A description-only
         // fix keeps its status. Edits by HR/admins on someone else's entry keep
         // the status too: they are corrections, not a new claim.
+        // Compare values, not text: MySQL returns hours as "2.00" and the form
+        // sends 2, which Laravel's isDirty() would count as a change.
+        $claimChanged = abs((float) $workHour->hours - (float) $validated['hours']) > 0.0001
+            || substr((string) $workHour->date, 0, 10) !== substr((string) $validated['date'], 0, 10)
+            || (string) $workHour->work_type !== (string) $validated['work_type']
+            || (string) ($workHour->client_id ?? '') !== (string) ($validated['client_id'] ?? '')
+            || (string) ($workHour->tracker ?? '') !== (string) ($validated['tracker'] ?? '');
         $workHour->fill($validated);
-        if ($workHour->user_id === $request->user()->id
-            && $workHour->isDirty(['date', 'hours', 'work_type', 'client_id', 'tracker'])) {
+        if ($workHour->user_id === $request->user()->id && $claimChanged) {
             $workHour->fill(HourApprovals::freshColumns($request->user(), $workHour->work_type, $workHour->source));
         } elseif ($workHour->user_id === $request->user()->id && $workHour->approval_status === WorkHour::REJECTED && HourApprovals::available()) {
             // Fixing only the description of a sent-back entry resubmits it.
@@ -610,6 +635,8 @@ class WorkHourController extends Controller
             'clients' => $selectedClients,
         ]);
 
+        $this->applyApprovalFilter($query, $request);
+
         // Get all data without pagination
         $workHours = $query->orderByDesc('date')->orderByDesc('id')->get();
 
@@ -695,16 +722,7 @@ class WorkHourController extends Controller
 
         $this->applyDepartmentFilter($query, $selectedDepartments);
 
-        // Approval filter (only while hour approvals are on): "approved"
-        // includes entries that never needed approval; "waiting" is pending.
-        $selectedApprovals = HourApprovals::enabled()
-            ? array_values(array_intersect($this->filterValues($request, 'approvals'), ['approved', 'waiting']))
-            : [];
-        if (count($selectedApprovals) === 1) {
-            $selectedApprovals[0] === 'waiting'
-                ? $query->where('work_hours.approval_status', WorkHour::PENDING)
-                : $query->where(fn ($q) => $q->whereNull('work_hours.approval_status')->orWhere('work_hours.approval_status', WorkHour::APPROVED));
-        }
+        $selectedApprovals = $this->applyApprovalFilter($query, $request);
 
         // Server-side search across all pages — the search box previously
         // only filtered the rows already on screen, silently hiding matches

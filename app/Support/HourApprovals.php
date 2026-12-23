@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WorkHour;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\Schema;
  */
 class HourApprovals
 {
+    private const AVAILABLE_KEY = 'hour_approvals.available';
+
     public const VIEW_MINE = 'mine';
     public const VIEW_ALL = 'all';
 
@@ -32,12 +35,25 @@ class HourApprovals
     public static function available(): bool
     {
         if (self::$available === null) {
+            // Once the columns exist they stay, so a "yes" is cached and later
+            // requests skip the three schema lookups. A "no" is never cached:
+            // the feature turns on as soon as migrate runs.
             try {
-                self::$available = Schema::hasColumn('work_hours', 'approval_status')
-                    && Schema::hasColumn('users', 'team_lead_id')
-                    && Schema::hasColumn('monitoring_settings', 'hour_approvals_enabled');
+                self::$available = Cache::get(self::AVAILABLE_KEY) === true;
             } catch (\Throwable) {
                 self::$available = false;
+            }
+            if (! self::$available) {
+                try {
+                    self::$available = Schema::hasColumn('work_hours', 'approval_status')
+                        && Schema::hasColumn('users', 'team_lead_id')
+                        && Schema::hasColumn('monitoring_settings', 'hour_approvals_enabled');
+                    if (self::$available) {
+                        Cache::put(self::AVAILABLE_KEY, true, now()->addDay());
+                    }
+                } catch (\Throwable) {
+                    self::$available = false;
+                }
             }
         }
 
@@ -48,6 +64,10 @@ class HourApprovals
     public static function forgetAvailability(): void
     {
         self::$available = null;
+        try {
+            Cache::forget(self::AVAILABLE_KEY);
+        } catch (\Throwable) {
+        }
     }
 
     /** @return array{enabled: bool, types: string[], skip_tracker: bool, remind_days: int, escalate_days: int} */
@@ -100,11 +120,14 @@ class HourApprovals
             return [];
         }
 
+        $status = self::initialStatus($owner, $workType, $source);
+
         return [
-            'approval_status' => self::initialStatus($owner, $workType, $source),
+            'approval_status' => $status,
             'approved_by' => null,
             'approved_at' => null,
             'approval_note' => null,
+            'approval_requested_at' => $status ? now() : null,
         ];
     }
 
@@ -124,7 +147,7 @@ class HourApprovals
             return false;
         }
 
-        return once(fn () => User::query()->where('team_lead_id', $user->id)->active()->exists());
+        return once(fn () => User::query()->where('team_lead_id', $user->id)->exists());
     }
 
     /** Can this person open the hours inbox at all? */
@@ -163,7 +186,7 @@ class HourApprovals
                 $q->orWhereIn('user_id', User::query()->select('id')->where(fn ($u) => $u
                     ->whereNull('team_lead_id')
                     ->orWhereIn('team_lead_id', User::query()->select('id')->where('is_active', false))))
-                    ->orWhere('created_at', '<', self::cutoff(self::settings()['escalate_days']));
+                    ->orWhere('approval_requested_at', '<', self::cutoff(self::settings()['escalate_days']));
             }
         });
     }
@@ -188,7 +211,7 @@ class HourApprovals
     /** Has this waiting entry passed the reminder day? */
     public static function isOverdue(WorkHour $entry): bool
     {
-        return $entry->created_at && $entry->created_at->lt(self::cutoff(self::settings()['remind_days']));
+        return $entry->approval_requested_at && Carbon::parse($entry->approval_requested_at)->lt(self::cutoff(self::settings()['remind_days']));
     }
 
     /** Counts for the menu badges: what this person should review, and what was sent back to them. */
@@ -208,7 +231,7 @@ class HourApprovals
         $out['can_review'] = true;
         $out['to_review'] = self::reviewQuery($user)->count();
         $out['overdue'] = self::reviewQuery($user)
-            ->where('created_at', '<', self::cutoff(self::settings()['remind_days']))->count();
+            ->where('approval_requested_at', '<', self::cutoff(self::settings()['remind_days']))->count();
 
         return $out;
     }

@@ -126,7 +126,7 @@ class UserController extends Controller
         // hours, so the transform below just reads it instead of firing a query
         // per user (the old code computed this twice — once to sort, once to show).
         $query->withSum([
-            'workHours as weekly_hours_sum' => fn ($q) => $q->whereBetween('date', [$startOfWeek, $endOfWeek]),
+            'workHours as weekly_hours_sum' => fn ($q) => $q->countable()->whereBetween('date', [$startOfWeek, $endOfWeek]),
         ], 'hours');
 
         if ($sort === 'weekly_hours') {
@@ -381,6 +381,9 @@ class UserController extends Controller
         $user->shift_id = $validated['shift_id'] ?? null;
         if (HourApprovals::available() && $request->has('team_lead_id')) {
             $leadId = isset($validated['team_lead_id']) ? (int) $validated['team_lead_id'] : null;
+            if ($leadId !== $user->team_lead_id && ! $this->mayAssignLead($request->user(), $user, $leadId)) {
+                throw ValidationException::withMessages(['team_lead_id' => 'Only a Super Admin can change your own team lead or make you someone\'s lead.']);
+            }
             if ($user->wouldLoopWithLead($leadId)) {
                 throw ValidationException::withMessages(['team_lead_id' => $leadId === $user->id
                     ? 'Someone cannot be their own team lead.'
@@ -568,6 +571,19 @@ class UserController extends Controller
     }
 
     /** Active people who can be picked as someone's team lead. Empty before the migration. */
+    /**
+     * A lead approves hours, so nobody below Super Admin may give themselves
+     * that power over someone, or pick their own approver.
+     */
+    private function mayAssignLead(User $actor, User $target, ?int $leadId): bool
+    {
+        if ($actor->isSuperAdmin() || $actor->isOwner()) {
+            return true;
+        }
+
+        return ! $target->is($actor) && $leadId !== $actor->id;
+    }
+
     private function leadOptions(): array
     {
         if (! HourApprovals::available()) {
@@ -776,7 +792,7 @@ class UserController extends Controller
             if (! empty($data['set_team_lead']) && HourApprovals::available()) {
                 $leadId = isset($data['team_lead_id']) ? (int) $data['team_lead_id'] : null;
                 // Skips the lead themselves and anyone who would form a loop.
-                if (! $user->wouldLoopWithLead($leadId)) {
+                if (! $user->wouldLoopWithLead($leadId) && $this->mayAssignLead($request->user(), $user, $leadId)) {
                     $user->team_lead_id = $leadId;
                 }
             }

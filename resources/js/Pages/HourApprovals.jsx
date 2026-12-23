@@ -168,9 +168,13 @@ export default function HourApprovals({ auth, view, views = [], groups = [], tru
     const people = useMemo(() => new Set(groups.map((g) => g.user.id)).size, [groups]);
     const totalHours = useMemo(() => groups.reduce((s, g) => s + g.total, 0), [groups]);
 
+    // Each entry's version as shown, so the server can refuse anything edited since.
+    const versions = useMemo(() => Object.fromEntries(groups.flatMap((g) => g.entries.map((e) => [e.id, e.v]))), [groups]);
+
     const decide = (action, ids, note = null, done = null) => {
         setBusy(true);
-        router.post(route(`hour-approvals.${action}`), { ids, note }, {
+        const seen = Object.fromEntries(ids.map((id) => [id, versions[id]]));
+        router.post(route(`hour-approvals.${action}`), { ids, note, seen }, {
             preserveScroll: true,
             onSuccess: () => done && done(),
             onFinish: () => setBusy(false),

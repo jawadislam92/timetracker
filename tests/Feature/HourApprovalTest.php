@@ -197,7 +197,7 @@ class HourApprovalTest extends TestCase
             ->assertInertia(fn (Assert $p) => $p->has('groups', 1)->where('groups.0.user.name', 'Member')->where('views', ['mine']));
 
         // Five working days later the lead's item is handed to HR too.
-        WorkHour::whereKey($teamEntry->id)->update(['created_at' => Carbon::parse('2026-12-16 10:00', 'Asia/Karachi')]);
+        WorkHour::whereKey($teamEntry->id)->update(['approval_requested_at' => Carbon::parse('2026-12-16 10:00', 'Asia/Karachi')]);
         $this->actingAs($hr)->get(route('hour-approvals.index'))
             ->assertInertia(fn (Assert $p) => $p->has('groups', 2));
         $this->actingAs($hr)->post(route('hour-approvals.approve'), ['ids' => [$teamEntry->id, $lonerEntry->id]]);
@@ -303,7 +303,7 @@ class HourApprovalTest extends TestCase
         // Nothing is old enough to remind about yet.
         $this->artisan('hours:approval-reminders', ['--dry-run' => true])->expectsOutput('0 reminder(s).')->assertSuccessful();
 
-        WorkHour::whereKey($waiting->id)->update(['created_at' => Carbon::parse('2026-12-18 10:00', 'Asia/Karachi')]);
+        WorkHour::whereKey($waiting->id)->update(['approval_requested_at' => Carbon::parse('2026-12-18 10:00', 'Asia/Karachi')]);
         $this->artisan('hours:approval-reminders', ['--dry-run' => true])
             ->expectsOutputToContain($lead->email)
             ->assertSuccessful();

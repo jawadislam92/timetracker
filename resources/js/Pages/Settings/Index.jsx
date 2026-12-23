@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -733,6 +733,7 @@ const APPROVAL_TYPES = [
 function HourApprovalsSection({ team, setTeam }) {
     const ha = team.hour_approvals || { available: false };
     const [error, setError] = useState('');
+    const saved = useRef(ha); // last values the server accepted
 
     if (!ha.available) {
         return (
@@ -751,8 +752,15 @@ function HourApprovalsSection({ team, setTeam }) {
             remind_days: Number(next.remind_days),
             escalate_days: Number(next.escalate_days),
         }, { headers: { Accept: 'application/json' } })
-            .then(() => toast.success('Saved'))
-            .catch((err) => setError(Object.values(err.response?.data?.errors || {})[0]?.[0] || 'Could not save.'));
+            .then(() => {
+                saved.current = next;
+                toast.success('Saved');
+            })
+            .catch((err) => {
+                // Put the screen back to what is really saved, and say why.
+                setTeam((t) => ({ ...t, hour_approvals: saved.current }));
+                setError(Object.values(err.response?.data?.errors || {})[0]?.[0] || 'Could not save. Nothing was changed.');
+            });
     };
     const toggleType = (key, on) => save({ types: on ? [...new Set([...ha.types, key])] : ha.types.filter((t) => t !== key) });
 

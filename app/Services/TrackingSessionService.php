@@ -69,7 +69,7 @@ class TrackingSessionService
         // as long as its hours did not change.
         $decided = HourApprovals::available()
             ? WorkHour::where('tracking_session_id', $session->id)->whereNotNull('approval_status')
-                ->get(['date', 'hours', 'approval_status', 'approved_by', 'approved_at', 'approval_note'])
+                ->get(['date', 'hours', 'approval_status', 'approved_by', 'approved_at', 'approval_note', 'approval_requested_at'])
                 ->keyBy(fn ($w) => Carbon::parse($w->date)->toDateString())
             : collect();
 
@@ -104,7 +104,7 @@ class TrackingSessionService
                 $prior = $decided->get($date);
                 $owner = $owner ?? User::find($session->user_id);
                 $approval = $prior && abs((float) $prior->hours - $hours) < 0.0001
-                    ? $prior->only(['approval_status', 'approved_by', 'approved_at', 'approval_note'])
+                    ? $prior->only(['approval_status', 'approved_by', 'approved_at', 'approval_note', 'approval_requested_at'])
                     : ($owner ? HourApprovals::freshColumns($owner, $base['work_type'], 'tracker') : []);
             }
             WorkHour::create($base + $approval + [

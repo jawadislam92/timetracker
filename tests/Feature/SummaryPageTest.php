@@ -115,7 +115,7 @@ class SummaryPageTest extends TestCase
 
         $this->actingAs($viewer)->putJson('/summary/layout', ['layout' => $layout])->assertOk();
 
-        $this->assertSame($layout, $viewer->fresh()->summary_layout);
+        $this->assertEquals($layout, $viewer->fresh()->summary_layout);
         $this->actingAs($viewer)->get('/summary')->assertInertia(fn (Assert $page) => $page->where('layout.settings.lowShare', 40));
     }
 

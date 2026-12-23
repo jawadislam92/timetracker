@@ -25,14 +25,23 @@ return new class extends Migration
             });
         }
 
-        if (! Schema::hasColumn('work_hours', 'approval_status')) {
-            Schema::table('work_hours', function (Blueprint $table) {
-                $table->string('approval_status', 12)->nullable()->after('source');
-                $table->foreignId('approved_by')->nullable()->after('approval_status')->constrained('users')->nullOnDelete();
-                $table->timestamp('approved_at')->nullable()->after('approved_by');
-                $table->string('approval_note', 500)->nullable()->after('approved_at');
-                $table->index(['approval_status', 'user_id']);
-            });
+        // Each column on its own, so running migrate again after an
+        // interrupted run finishes the job instead of failing.
+        $add = [
+            'approval_status' => fn (Blueprint $t) => $t->string('approval_status', 12)->nullable()->after('source'),
+            'approved_by' => fn (Blueprint $t) => $t->foreignId('approved_by')->nullable()->after('approval_status')->constrained('users')->nullOnDelete(),
+            'approved_at' => fn (Blueprint $t) => $t->timestamp('approved_at')->nullable()->after('approved_by'),
+            'approval_note' => fn (Blueprint $t) => $t->string('approval_note', 500)->nullable()->after('approved_at'),
+            // When it started waiting: reminders and hand-over to HR count from here.
+            'approval_requested_at' => fn (Blueprint $t) => $t->timestamp('approval_requested_at')->nullable()->after('approval_note'),
+        ];
+        foreach ($add as $column => $define) {
+            if (! Schema::hasColumn('work_hours', $column)) {
+                Schema::table('work_hours', $define);
+            }
+        }
+        if (! collect(Schema::getIndexes('work_hours'))->contains(fn ($i) => $i['name'] === 'work_hours_approval_status_user_id_index')) {
+            Schema::table('work_hours', fn (Blueprint $t) => $t->index(['approval_status', 'user_id']));
         }
 
         Schema::table('monitoring_settings', function (Blueprint $table) {
@@ -64,12 +73,17 @@ return new class extends Migration
             }
         });
 
-        if (Schema::hasColumn('work_hours', 'approval_status')) {
-            Schema::table('work_hours', function (Blueprint $table) {
-                $table->dropIndex(['approval_status', 'user_id']);
-                $table->dropConstrainedForeignId('approved_by');
-                $table->dropColumn(['approval_status', 'approved_at', 'approval_note']);
-            });
+        // Each piece is dropped only if it is there, so a half-finished run
+        // (MySQL can't roll back schema changes) can always be undone.
+        if (collect(Schema::getIndexes('work_hours'))->contains(fn ($i) => $i['name'] === 'work_hours_approval_status_user_id_index')) {
+            Schema::table('work_hours', fn (Blueprint $table) => $table->dropIndex(['approval_status', 'user_id']));
+        }
+        if (Schema::hasColumn('work_hours', 'approved_by')) {
+            Schema::table('work_hours', fn (Blueprint $table) => $table->dropConstrainedForeignId('approved_by'));
+        }
+        $left = array_values(array_filter(['approval_status', 'approved_at', 'approval_note', 'approval_requested_at'], fn ($c) => Schema::hasColumn('work_hours', $c)));
+        if ($left) {
+            Schema::table('work_hours', fn (Blueprint $table) => $table->dropColumn($left));
         }
 
         if (Schema::hasColumn('users', 'team_lead_id')) {
