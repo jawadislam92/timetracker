@@ -75,9 +75,9 @@ function readScope(users) {
 
 /* ---------------- page ---------------- */
 
-const NO_FILTERS = { people: [], clients: [], types: [], hours: 'any' };
+const NO_FILTERS = { people: [], clients: [], types: [], hours: 'any', approval: 'all' };
 
-export default function SummaryIndex({ auth, range, start, end, today, previous, rows: allRows, users: userList, clients, designations, layout: savedLayout, canEditDepartments, canSeeLateness = false, canExportLateness = false }) {
+export default function SummaryIndex({ auth, range, start, end, today, previous, rows: allRows, users: userList, clients, designations, layout: savedLayout, canEditDepartments, canSeeLateness = false, canExportLateness = false, approvalsOn = false }) {
     const users = useMemo(() => new Map(userList.map((u) => [u.id, u])), [userList]);
     const [scope, setScope] = useState(() => readScope(users));
     const [layout, setLayout] = useState(() => normalizeLayout(savedLayout));
@@ -138,11 +138,18 @@ export default function SummaryIndex({ auth, range, start, end, today, previous,
     const peopleSet = useMemo(() => new Set(filters.people.map(Number)), [filters.people]);
     const clientSet = useMemo(() => new Set(filters.clients.map(Number)), [filters.clients]);
     const typeSet = useMemo(() => new Set(filters.types), [filters.types]);
-    const rows = useMemo(
-        () => (peopleSet.size || clientSet.size || typeSet.size ? allRows.filter((r) => (!peopleSet.size || peopleSet.has(r[0])) && (!clientSet.size || clientSet.has(r[3])) && (!typeSet.size || typeSet.has(r[2]))) : allRows),
-        [allRows, peopleSet, clientSet, typeSet],
+    // "Approved only" drops hours still waiting for a team lead (r[5]).
+    const approvedOnly = approvalsOn && filters.approval === 'approved';
+    const baseRows = useMemo(
+        () => (approvedOnly ? allRows.map((r) => [r[0], r[1], r[2], r[3], Math.round((r[4] - (r[5] || 0)) * 100) / 100, 0]).filter((r) => r[4] > 0) : allRows),
+        [allRows, approvedOnly],
     );
-    const filterCount = filters.people.length + filters.clients.length + filters.types.length + (filters.hours !== 'any' ? 1 : 0);
+    const rows = useMemo(
+        () => (peopleSet.size || clientSet.size || typeSet.size ? baseRows.filter((r) => (!peopleSet.size || peopleSet.has(r[0])) && (!clientSet.size || clientSet.has(r[3])) && (!typeSet.size || typeSet.has(r[2]))) : baseRows),
+        [baseRows, peopleSet, clientSet, typeSet],
+    );
+    const waitingHours = useMemo(() => (approvalsOn ? rows.reduce((s, r) => s + (r[5] || 0), 0) : 0), [rows, approvalsOn]);
+    const filterCount = filters.people.length + filters.clients.length + filters.types.length + (filters.hours !== 'any' ? 1 : 0) + (approvedOnly ? 1 : 0);
 
     const days = useMemo(() => daysBetween(start, end), [start, end]);
     const weeks = useMemo(() => weeksBetween(start, end), [start, end]);
@@ -280,6 +287,14 @@ export default function SummaryIndex({ auth, range, start, end, today, previous,
                     </section>
 
                     {filterCount > 0 && <FilterChips filters={filters} setFilters={setFilters} users={users} clients={clients} />}
+                    {waitingHours >= 0.01 && (
+                        <p className="text-sm text-slate-400">
+                            <span className="font-semibold tabular-nums text-amber-300">{fmtHours(waitingHours)} h</span> of these hours are still waiting for a team lead.{' '}
+                            <button type="button" onClick={() => setFilters({ ...filters, approval: 'approved' })} className="font-medium text-orange-300 hover:text-orange-200">
+                                Show approved only
+                            </button>
+                        </p>
+                    )}
 
                     {scope.kind === 'person' && <PersonHeader ctx={ctx} />}
 
@@ -307,7 +322,7 @@ export default function SummaryIndex({ auth, range, start, end, today, previous,
 
                 {customizing && <CustomizeDrawer scope={scope} layout={layout} setLayout={setLayout} departments={departments.map(([n]) => n)} onClose={() => setCustomizing(false)} saveState={saveState} />}
                 {editingDepts && <DepartmentsDialog designations={designations} onClose={() => setEditingDepts(false)} />}
-                {filtering && <FilterDialog filters={filters} users={userList} clients={clients} onClose={() => setFiltering(false)} onApply={(f) => { setFilters(f); setFiltering(false); }} />}
+                {filtering && <FilterDialog filters={filters} users={userList} clients={clients} approvalsOn={approvalsOn} onClose={() => setFiltering(false)} onApply={(f) => { setFilters(f); setFiltering(false); }} />}
             </TooltipProvider>
         </AuthenticatedLayout>
     );
@@ -334,9 +349,10 @@ function ScopeChip({ active, soft, onClick, label, count, icon: Icon }) {
 
 /* ---------------- filters ---------------- */
 
+const APPROVAL_FILTER = [['all', 'All hours (waiting ones included)'], ['approved', 'Approved only']];
 const HOURS_LOGGED = [['any', 'Everyone'], ['with', 'Logged hours in this period'], ['without', 'Logged nothing in this period']];
 
-function FilterDialog({ filters, users, clients, onClose, onApply }) {
+function FilterDialog({ filters, users, clients, approvalsOn, onClose, onApply }) {
     const [f, setF] = useState(filters);
     const userOptions = users.map((u) => ({ value: String(u.id), label: u.name }));
     const clientOptions = Object.entries(clients)
@@ -357,6 +373,7 @@ function FilterDialog({ filters, users, clients, onClose, onApply }) {
                 <SearchableMultiSelect label="Clients" options={clientOptions} selectedValues={f.clients} onChange={(clients) => setF({ ...f, clients })} placeholder="All clients" searchPlaceholder="Search clients…" />
                 <SearchableMultiSelect label="Work type" options={typeOptions} selectedValues={f.types} onChange={(types) => setF({ ...f, types })} placeholder="All work types" />
                 <RadioGroup label="Hours logged" name="hours-logged" value={f.hours} onChange={(hours) => setF({ ...f, hours })} options={HOURS_LOGGED} />
+                {approvalsOn && <RadioGroup label="Approval" name="approval" value={f.approval ?? 'all'} onChange={(approval) => setF({ ...f, approval })} options={APPROVAL_FILTER} />}
                 <p className="text-xs text-slate-500">Filters apply to every panel on this page until you reset them. Choosing clients leaves only billable hours for those clients.</p>
             </div>
         </Dialog>
@@ -368,6 +385,7 @@ function FilterChips({ filters, setFilters, users, clients }) {
         ...filters.people.map((id) => ({ key: `p${id}`, label: users.get(Number(id))?.name ?? `#${id}`, drop: () => setFilters({ ...filters, people: filters.people.filter((x) => x !== id) }) })),
         ...filters.clients.map((id) => ({ key: `c${id}`, label: clients[id] ?? `Client #${id}`, drop: () => setFilters({ ...filters, clients: filters.clients.filter((x) => x !== id) }) })),
         ...filters.types.map((t) => ({ key: `t${t}`, label: TYPES[t]?.label ?? t, drop: () => setFilters({ ...filters, types: filters.types.filter((x) => x !== t) }) })),
+        ...(filters.approval === 'approved' ? [{ key: 'a', label: 'Approved only', drop: () => setFilters({ ...filters, approval: 'all' }) }] : []),
         ...(filters.hours !== 'any' ? [{ key: 'h', label: HOURS_LOGGED.find(([v]) => v === filters.hours)[1], drop: () => setFilters({ ...filters, hours: 'any' }) }] : []),
     ];
     return (

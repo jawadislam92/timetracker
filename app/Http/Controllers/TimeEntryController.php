@@ -318,7 +318,7 @@ class TimeEntryController extends Controller
 
         // Manual (non-tracker) work-diary hours dilute activity at 0%, exactly
         // like the Team table.
-        $manualByUser = WorkHour::query()
+        $manualByUser = WorkHour::query()->countable()
             ->whereIn('user_id', $ids)
             ->whereBetween('date', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
             ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '!=', 'tracker'))
@@ -738,7 +738,7 @@ class TimeEntryController extends Controller
             ->groupBy('user_id');
 
         // Manual work-diary hours (non-tracker rows) bucketed by their date.
-        $manualByUser = WorkHour::query()
+        $manualByUser = WorkHour::query()->countable()
             ->whereIn('user_id', $userIds)
             ->whereDate('date', '>=', $fetchStart->toDateString())
             ->where(function ($q) {

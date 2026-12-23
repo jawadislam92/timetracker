@@ -19,6 +19,7 @@ use App\Http\Controllers\TimelineController;
 use App\Http\Controllers\UpworkProfileController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WorkHourController;
+use App\Http\Controllers\HourApprovalController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -214,6 +215,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/shift-requests/{shiftRequest}/approve', [ShiftChangeRequestController::class, 'approve'])->middleware('permission:shift.manage_all')->name('shift-requests.approve');
     Route::post('/shift-requests/{shiftRequest}/reject', [ShiftChangeRequestController::class, 'reject'])->middleware('permission:shift.manage_all')->name('shift-requests.reject');
 
+    // Hour approvals: team leads (and HR, work_hours.approve_all) approve work
+    // entries. The controller checks who may see and decide what.
+    Route::get('/approvals/hours', [HourApprovalController::class, 'index'])->name('hour-approvals.index');
+    Route::post('/approvals/hours/approve', [HourApprovalController::class, 'approve'])->middleware('throttle:60,1')->name('hour-approvals.approve');
+    Route::post('/approvals/hours/reject', [HourApprovalController::class, 'reject'])->middleware('throttle:60,1')->name('hour-approvals.reject');
+
     Route::resource('work-hours', WorkHourController::class)->except(['show']);
     Route::get('/work-hours-export', [WorkHourController::class, 'exportPersonal'])->name('work-hours.export-personal');
     Route::post('/work-hours/bulk-delete', [WorkHourController::class, 'bulkDelete'])->name('work-hours.bulk-delete');
@@ -280,6 +287,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('settings')->middleware('permission:monitoring.settings')->group(function () {
         Route::get('/', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('/team', [SettingsController::class, 'updateTeam'])->name('settings.team.update');
+        Route::put('/hour-approvals', [SettingsController::class, 'updateHourApprovals'])->name('settings.hour-approvals.update');
         Route::put('/users/{user}', [SettingsController::class, 'updateUser'])->name('settings.user.update');
     });
 

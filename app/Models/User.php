@@ -30,6 +30,7 @@ class User extends Authenticatable
         'designation',
         'joining_date',
         'shift_id',
+        'team_lead_id',
         'shift_start_time',
         'shift_grace_minutes',
         'work_timezone',
@@ -206,6 +207,43 @@ class User extends Authenticatable
     public function workHours()
     {
         return $this->hasMany(WorkHour::class);
+    }
+
+    /** Who approves this person's hours. */
+    public function teamLead()
+    {
+        return $this->belongsTo(User::class, 'team_lead_id');
+    }
+
+    /** People whose hours this person approves. */
+    public function teamMembers()
+    {
+        return $this->hasMany(User::class, 'team_lead_id');
+    }
+
+    /**
+     * Would making $leadId this person's lead create a loop (A leads B, B
+     * leads A)? Walks up the chain from the proposed lead.
+     */
+    public function wouldLoopWithLead(?int $leadId): bool
+    {
+        if (! $leadId) {
+            return false;
+        }
+        if ($leadId === $this->id) {
+            return true;
+        }
+        $seen = [];
+        $current = $leadId;
+        while ($current && ! isset($seen[$current])) {
+            if ($current === $this->id) {
+                return true;
+            }
+            $seen[$current] = true;
+            $current = static::query()->whereKey($current)->value('team_lead_id');
+        }
+
+        return false;
     }
 
     /**

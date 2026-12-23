@@ -186,6 +186,8 @@ export default function WorkHoursReport({
     const [selectedTrackers, setSelectedTrackers] = useState(selectedFilters.trackers || []);
     const [selectedDesignations, setSelectedDesignations] = useState(selectedFilters.designations || []);
     const [selectedDepartments, setSelectedDepartments] = useState(selectedFilters.departments || []);
+    const [selectedApprovals, setSelectedApprovals] = useState(selectedFilters.approvals || []);
+    const approvalOptions = filterOptions.approvals || [];
     const [searchTerm, setSearchTerm] = useState(search);
     const searchTimeoutRef = useRef(null);
     const [rowsPerPage, setRowsPerPage] = useState(String(perPage));
@@ -271,6 +273,7 @@ export default function WorkHoursReport({
         const currentTrackers = pick('selectedTrackers', selectedTrackers);
         const currentDesignations = pick('selectedDesignations', selectedDesignations);
         const currentDepartments = pick('selectedDepartments', selectedDepartments);
+        const currentApprovals = pick('selectedApprovals', selectedApprovals);
         const currentSearch = pick('searchTerm', searchTerm);
         const currentPerPage = pick('rowsPerPage', rowsPerPage);
 
@@ -286,6 +289,7 @@ export default function WorkHoursReport({
         if (currentTrackers.length) params.trackers = currentTrackers;
         if (currentDesignations.length) params.designations = currentDesignations;
         if (currentDepartments.length) params.departments = currentDepartments;
+        if (currentApprovals.length) params.approvals = currentApprovals;
 
         if (currentRange === 'custom') {
             const s = pick('start', startDate);
@@ -322,6 +326,7 @@ export default function WorkHoursReport({
         setSelectedTrackers([]);
         setSelectedDesignations([]);
         setSelectedDepartments([]);
+        setSelectedApprovals([]);
         setSearchTerm('');
 
         router.get(route('work-hours.report'), { show, group });
@@ -335,6 +340,7 @@ export default function WorkHoursReport({
             trackers: [selectedTrackers, setSelectedTrackers, 'selectedTrackers'],
             designations: [selectedDesignations, setSelectedDesignations, 'selectedDesignations'],
             departments: [selectedDepartments, setSelectedDepartments, 'selectedDepartments'],
+            approvals: [selectedApprovals, setSelectedApprovals, 'selectedApprovals'],
         };
         if (type === 'date') {
             applyFilters({ range: 'all' });
@@ -353,6 +359,11 @@ export default function WorkHoursReport({
             key: `users-${value}`,
             label: `User: ${labelForValue(userOptions, value)}`,
             onRemove: () => removeFilterValue('users', value),
+        })),
+        ...selectedApprovals.map((value) => ({
+            key: `approvals-${value}`,
+            label: value === 'waiting' ? 'Waiting for approval' : 'Approved only',
+            onRemove: () => removeFilterValue('approvals', value),
         })),
         ...selectedDepartments.map((value) => ({
             key: `departments-${value}`,
@@ -968,8 +979,8 @@ export default function WorkHoursReport({
 
             {showFilterDialog && (
                 <ReportFilterDialog
-                    initial={{ users: selectedUsers, departments: selectedDepartments, designations: selectedDesignations, workTypes: selectedWorkTypes, clients: selectedClients, trackers: selectedTrackers }}
-                    options={{ users: userOptions, departments: departmentOptions, designations: designationOptions, workTypes: workTypeOptions, clients: clientOptions, trackers: trackerOptions }}
+                    initial={{ users: selectedUsers, departments: selectedDepartments, designations: selectedDesignations, workTypes: selectedWorkTypes, clients: selectedClients, trackers: selectedTrackers, approvals: selectedApprovals }}
+                    options={{ users: userOptions, departments: departmentOptions, designations: designationOptions, workTypes: workTypeOptions, clients: clientOptions, trackers: trackerOptions, approvals: approvalOptions }}
                     onClose={() => setShowFilterDialog(false)}
                     onApply={(f) => {
                         setSelectedUsers(f.users);
@@ -978,8 +989,9 @@ export default function WorkHoursReport({
                         setSelectedWorkTypes(f.workTypes);
                         setSelectedClients(f.clients);
                         setSelectedTrackers(f.trackers);
+                        setSelectedApprovals(f.approvals);
                         setShowFilterDialog(false);
-                        applyFilters({ selectedUsers: f.users, selectedDepartments: f.departments, selectedDesignations: f.designations, selectedWorkTypes: f.workTypes, selectedClients: f.clients, selectedTrackers: f.trackers });
+                        applyFilters({ selectedUsers: f.users, selectedDepartments: f.departments, selectedDesignations: f.designations, selectedWorkTypes: f.workTypes, selectedClients: f.clients, selectedTrackers: f.trackers, selectedApprovals: f.approvals });
                     }}
                 />
             )}
@@ -1133,7 +1145,7 @@ export default function WorkHoursReport({
     );
 }
 
-const EMPTY_FILTERS = { users: [], departments: [], designations: [], workTypes: [], clients: [], trackers: [] };
+const EMPTY_FILTERS = { users: [], departments: [], designations: [], workTypes: [], clients: [], trackers: [], approvals: [] };
 
 function ReportFilterDialog({ initial, options, onClose, onApply }) {
     const [f, setF] = useState(initial);
@@ -1153,6 +1165,7 @@ function ReportFilterDialog({ initial, options, onClose, onApply }) {
                 {field('workTypes', 'Work type', 'All work types')}
                 {field('trackers', 'Tracker (Upwork profile)', 'All trackers')}
                 {field('designations', 'Designation', 'All designations')}
+                {field('approvals', 'Approval', 'All hours')}
             </div>
         </Dialog>
     );

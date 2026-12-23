@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\MonitoringSetting;
 use App\Models\User;
 use App\Models\UserMonitoringSetting;
+use App\Support\HourApprovals;
+use App\Support\WorkTypes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,6 +111,40 @@ class SettingsController extends Controller
         }
 
         return back()->with('success', 'Team settings updated.');
+    }
+
+    /**
+     * Hour approvals: the on/off switch, which kinds of hours need a lead's
+     * approval, and when to remind and hand over to HR. Saved on its own so
+     * the rest of the team settings form never has to carry these.
+     */
+    public function updateHourApprovals(Request $request): RedirectResponse|JsonResponse
+    {
+        abort_unless(HourApprovals::available(), 503, 'Hour approvals switch on after the next database update.');
+
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'types' => ['present', 'array'],
+            'types.*' => ['string', Rule::in(WorkTypes::ALL)],
+            'skip_tracker' => ['required', 'boolean'],
+            'remind_days' => ['required', 'integer', 'min:1', 'max:20'],
+            'escalate_days' => ['required', 'integer', 'min:1', 'max:30', 'gte:remind_days'],
+        ], ['escalate_days.gte' => 'Hand over to HR on or after the reminder day.']);
+
+        MonitoringSetting::current()->update([
+            'hour_approvals_enabled' => $data['enabled'],
+            'hour_approval_types' => array_values(array_unique($data['types'])),
+            'hour_approval_skip_tracker' => $data['skip_tracker'],
+            'hour_approval_remind_days' => $data['remind_days'],
+            'hour_approval_escalate_days' => $data['escalate_days'],
+        ]);
+        Cache::forget('monitoring_settings.shared');
+
+        if ($request->wantsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return back()->with('success', 'Hour approval settings saved.');
     }
 
     public function updateUser(Request $request, User $user): RedirectResponse|JsonResponse

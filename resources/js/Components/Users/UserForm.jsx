@@ -18,6 +18,7 @@ export default function UserForm({
     canManageAccess = false,
     designationOptions = [],
     shiftOptions = [],
+    leadOptions = [],
     returnTo = '',
 }) {
     const editing = Boolean(user);
@@ -34,6 +35,7 @@ export default function UserForm({
         password: '',
         designation: user?.designation || '',
         shift_id: user?.shift_id ?? '',
+        team_lead_id: user?.team_lead_id ?? '',
         joining_date: user?.joining_date || '',
         shift_start_time: user?.shift_start_time || '',
         shift_grace_minutes: user?.shift_grace_minutes ?? 15,
@@ -208,6 +210,20 @@ export default function UserForm({
                                 ))}
                             </select>
                         </Field>
+                        {leadOptions.length > 0 && (
+                            <Field label="Team lead" hint="Approves this person's hours when hour approvals are on. Leave empty and HR approves them." error={form.errors.team_lead_id}>
+                                <select
+                                    value={form.data.team_lead_id ?? ''}
+                                    onChange={(event) => form.setData('team_lead_id', event.target.value === '' ? '' : Number(event.target.value))}
+                                    className="w-full rounded-lg border-slate-700 bg-slate-900 text-sm text-slate-200 [color-scheme:dark] focus:border-orange-500 focus:ring-orange-500"
+                                >
+                                    <option value="">No team lead</option>
+                                    {leadOptions.filter((lead) => lead.id !== user?.id).map((lead) => (
+                                        <option key={lead.id} value={lead.id}>{lead.name}{lead.designation ? ` · ${lead.designation}` : ''}</option>
+                                    ))}
+                                </select>
+                            </Field>
+                        )}
                         <Field
                             label="Shift start time"
                             hint={user?.active_timetable ? (

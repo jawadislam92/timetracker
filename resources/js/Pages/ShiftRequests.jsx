@@ -5,6 +5,7 @@ import PageHeader from '../Components/Layout/PageHeader';
 import PageShell from '../Components/Layout/PageShell';
 import { AlertTriangle, Check, X, Inbox } from 'lucide-react';
 import { prettyTime, StartsList, STATUS } from './MySchedule';
+import ApprovalTabs from '../Components/Approvals/ApprovalTabs';
 
 const card = 'rounded-2xl border border-slate-800 bg-slate-900/60 p-5';
 
@@ -122,9 +123,10 @@ export default function ShiftRequests({ auth, available = true, pending = [], de
             <Head title="Shift requests" />
             <PageShell>
                 <PageHeader
-                    title="Shift requests"
+                    title={usePage().props.hourApprovals?.can_review ? 'Approvals' : 'Shift requests'}
                     description="Employees ask for a weekly timetable or a one-day start change. Approving updates attendance, lateness and payroll figures for those days."
                 />
+                <ApprovalTabs current="shifts" />
 
                 {flash.success && <div className="rounded-xl border border-emerald-700/40 bg-emerald-900/20 px-4 py-3 text-sm text-emerald-300">{flash.success}</div>}
                 {flash.error && <div className="rounded-xl border border-red-700/40 bg-red-900/20 px-4 py-3 text-sm text-red-300">{flash.error}</div>}

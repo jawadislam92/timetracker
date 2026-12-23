@@ -35,6 +35,11 @@ class MonitoringSetting extends Model
         'slack_attendance_channel',
         'attention_hidden_types',
         'branding_logo_path',
+        'hour_approvals_enabled',
+        'hour_approval_types',
+        'hour_approval_skip_tracker',
+        'hour_approval_remind_days',
+        'hour_approval_escalate_days',
     ];
 
     protected $casts = [
@@ -59,6 +64,11 @@ class MonitoringSetting extends Model
         'slack_clockin_enabled' => 'boolean',
         'slack_clockout_enabled' => 'boolean',
         'attention_hidden_types' => 'array',
+        'hour_approvals_enabled' => 'boolean',
+        'hour_approval_types' => 'array',
+        'hour_approval_skip_tracker' => 'boolean',
+        'hour_approval_remind_days' => 'integer',
+        'hour_approval_escalate_days' => 'integer',
     ];
 
     /**
@@ -219,6 +229,7 @@ class MonitoringSetting extends Model
             'slack_clockout_enabled' => (bool) $this->slack_clockout_enabled,
             'slack_attendance_channel' => $this->slack_attendance_channel,
             'attention_hidden_types' => $this->hiddenAttentionTypes(),
+            'hour_approvals' => \App\Support\HourApprovals::available() ? \App\Support\HourApprovals::settings() + ['available' => true] : ['available' => false],
         ];
     }
 

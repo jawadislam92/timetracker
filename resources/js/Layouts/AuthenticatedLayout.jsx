@@ -66,6 +66,8 @@ function NavItem({ item, onClick }) {
 // A top-bar grouping: a trigger button that opens a dropdown of related links.
 function NavGroup({ label, icon: Icon, items }) {
     const active = items.some((item) => isActiveRoute(item.active));
+    // Counts inside a closed menu are easy to miss, so the button shows their total.
+    const waiting = items.reduce((sum, item) => sum + (item.badge > 0 ? item.badge : 0), 0);
 
     return (
         <Dropdown>
@@ -79,6 +81,11 @@ function NavGroup({ label, icon: Icon, items }) {
                 >
                     <Icon className="h-4 w-4" />
                     <span>{label}</span>
+                    {waiting > 0 && (
+                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                            {waiting}
+                        </span>
+                    )}
                     <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                 </button>
             </Dropdown.Trigger>
@@ -97,6 +104,11 @@ function NavGroup({ label, icon: Icon, items }) {
                             <span className="flex items-center gap-2">
                                 <ItemIcon className="h-4 w-4 text-slate-400" />
                                 {item.label}
+                                {item.badge > 0 && (
+                                    <span className="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                                        {item.badge}
+                                    </span>
+                                )}
                             </span>
                         </Dropdown.Link>
                     );
@@ -125,6 +137,7 @@ export default function Authenticated({ user, header, children }) {
     const canCreateManualWorkHour = user?.can_create_manual_work_hour ?? true;
     const feedback = usePage().props.feedback || { can_manage: false, open_count: 0, unseen_count: 0 };
     const shiftRequests = usePage().props.shiftRequests || { pending_count: 0 };
+    const hourApprovals = usePage().props.hourApprovals || { enabled: false, can_review: false, to_review: 0, sent_back: 0 };
 
     // Nav is grouped into a few readable buckets so it scales from a phone to a
     // wide monitor: Dashboard sits on its own, then Real-time (your work day),
@@ -138,10 +151,17 @@ export default function Authenticated({ user, header, children }) {
     const realtimeItems = useMemo(() => [
         { label: 'Timeline', href: route('timeline.index'), icon: Film, active: ['timeline.index'] },
         can('attendance.view') && { label: 'Attendance', href: route('employee-attendance.index'), icon: CalendarDays, active: ['employee-attendance.index'] },
-        { label: 'Work Diary', href: route('work-hours.index'), icon: Clock, active: ['work-hours.index', 'work-hours.create', 'work-hours.edit'] },
+        { label: 'Work Diary', href: route('work-hours.index'), icon: Clock, active: ['work-hours.index', 'work-hours.create', 'work-hours.edit'], badge: hourApprovals.sent_back },
         (!user?.is_owner || can('shift.manage_all')) && { label: 'My Schedule', href: route('shift-overrides.index'), icon: CalendarClock, active: ['shift-overrides.index'] },
-        can('shift.manage_all') && { label: 'Shift requests', href: route('shift-requests.index'), icon: CalendarCheck, active: ['shift-requests.index'], badge: shiftRequests.pending_count },
-    ].filter(Boolean), [user?.is_super_admin, user?.is_owner, user?.permissions, shiftRequests.pending_count]);
+        // One "Approvals" entry for hours and shift requests, with one badge.
+        (hourApprovals.can_review || can('shift.manage_all')) && {
+            label: 'Approvals',
+            href: hourApprovals.can_review ? route('hour-approvals.index') : route('shift-requests.index'),
+            icon: CalendarCheck,
+            active: ['hour-approvals.index', 'shift-requests.index'],
+            badge: (hourApprovals.can_review ? hourApprovals.to_review : 0) + (can('shift.manage_all') ? shiftRequests.pending_count : 0),
+        },
+    ].filter(Boolean), [user?.is_super_admin, user?.is_owner, user?.permissions, shiftRequests.pending_count, hourApprovals.can_review, hourApprovals.to_review, hourApprovals.sent_back]);
 
     // Performance — reporting & analytics.
     const performanceItems = useMemo(() => [

@@ -68,6 +68,15 @@ class Kernel extends ConsoleKernel
                 ->withoutOverlapping();
         }
 
+        // Hour approvals: one Slack reminder per working day to leads (and HR)
+        // with hours waiting too long. The command does nothing while the
+        // feature is switched off in Settings.
+        $schedule->command('hours:approval-reminders')
+            ->weekdays()
+            ->at('11:00')
+            ->timezone($timezone)
+            ->withoutOverlapping();
+
         // Hostinger's git auto-deploy re-clones the tree and wipes
         // bootstrap/cache, dropping the config AND route caches (a large chunk
         // of TTFB on shared hosting). Rebuild whichever is missing.

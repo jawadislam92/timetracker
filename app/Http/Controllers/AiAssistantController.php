@@ -127,7 +127,7 @@ class AiAssistantController extends Controller
 
         $users = User::staff()->orderBy('name')->get(['id', 'name', 'designation', 'shift_start_time']);
 
-        $hours = WorkHour::with('client:id,name')
+        $hours = WorkHour::with('client:id,name')->countable()
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
             ->get(['id', 'user_id', 'client_id', 'date', 'hours', 'work_type']);
 

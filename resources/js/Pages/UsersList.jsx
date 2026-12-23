@@ -19,7 +19,7 @@ const roleStyles = {
 
 const noDesignationValue = 'no_designation';
 
-export default function UsersList({ auth, users, filters = {}, filterOptions = {}, managedDesignations = [], managedShifts = [], permissionGroups = {} }) {
+export default function UsersList({ auth, users, filters = {}, filterOptions = {}, managedDesignations = [], managedShifts = [], leadOptions = [], permissionGroups = {} }) {
     const can = (permission) => auth.user?.is_super_admin || auth.user?.permissions?.includes(permission);
     // Super Admins are protected from non-Super-Admins; Owners from everyone but Owners.
     const isLocked = (u) => (u.role === 'super_admin' && !auth.user.is_super_admin) || (u.role === 'owner' && !auth.user.is_owner);
@@ -42,6 +42,7 @@ export default function UsersList({ auth, users, filters = {}, filterOptions = {
     const bulkDefaults = {
         setShift: false, shiftTime: '', shiftGrace: 15,
         setShiftId: false, shiftId: '',
+        setLead: false, leadId: '',
         setShiftHours: false, shiftHours: '',
         setClockout: false, clockout: '',
         setDesignation: false, designation: '',
@@ -82,6 +83,8 @@ export default function UsersList({ auth, users, filters = {}, filterOptions = {
                 shift_grace_minutes: bulk.setShift ? (bulk.shiftGrace === '' ? null : Number(bulk.shiftGrace)) : null,
                 set_shift_id: bulk.setShiftId,
                 shift_id: bulk.setShiftId ? (bulk.shiftId === '' ? null : Number(bulk.shiftId)) : null,
+                set_team_lead: bulk.setLead,
+                team_lead_id: bulk.setLead ? (bulk.leadId === '' ? null : Number(bulk.leadId)) : null,
                 set_shift_hours: bulk.setShiftHours,
                 shift_hours: bulk.setShiftHours ? (bulk.shiftHours === '' ? null : Number(bulk.shiftHours)) : null,
                 set_clockout_reminder: bulk.setClockout,
@@ -659,6 +662,26 @@ export default function UsersList({ auth, users, filters = {}, filterOptions = {
                                     </select>
                                 )}
                             </div>
+
+                            {leadOptions.length > 0 && (
+                                <div className="rounded-lg border border-slate-800 p-3">
+                                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                                        <input type="checkbox" checked={bulk.setLead} onChange={(e) => setBulk({ ...bulk, setLead: e.target.checked })} className="rounded border-slate-700 bg-slate-900 text-orange-600" />
+                                        Set team lead
+                                    </label>
+                                    {bulk.setLead && (
+                                        <>
+                                            <select value={bulk.leadId} onChange={(e) => setBulk({ ...bulk, leadId: e.target.value })} className="mt-2 w-full rounded-lg border-slate-700 bg-slate-900 text-sm text-slate-200 [color-scheme:dark]">
+                                                <option value="">No team lead (HR approves)</option>
+                                                {leadOptions.map((l) => (
+                                                    <option key={l.id} value={l.id}>{l.name}{l.designation ? ` · ${l.designation}` : ''}</option>
+                                                ))}
+                                            </select>
+                                            <p className="mt-1 text-xs text-slate-500">The lead themselves is skipped if ticked.</p>
+                                        </>
+                                    )}
+                                </div>
+                            )}
 
                             <div className="rounded-lg border border-slate-800 p-3">
                                 <label className="flex items-center gap-2 text-sm font-semibold text-slate-100">

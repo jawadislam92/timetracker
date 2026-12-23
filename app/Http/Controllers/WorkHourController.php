@@ -13,6 +13,7 @@ use App\Models\WorkHour;
 use App\Services\ReportSummaryService;
 use App\Services\SlackReportService;
 use App\Services\TrackingSessionService;
+use App\Support\HourApprovals;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -333,6 +334,7 @@ class WorkHourController extends Controller
         $validated['hours'] = $validated['hours'] + ($validated['minutes'] / 60);
         $validated['source'] = 'manual';
         unset($validated['minutes']);
+        $validated += HourApprovals::freshColumns($request->user(), $validated['work_type'], 'manual');
         WorkHour::create($validated);
 
         // Back to the list view the user came from (page, filters, search).
@@ -405,7 +407,20 @@ class WorkHourController extends Controller
         }
 
         unset($validated['minutes']);
-        $workHour->update($validated);
+
+        // An approved or sent-back entry goes back to the lead when its owner
+        // changes the time, day, kind of work or client. A description-only
+        // fix keeps its status. Edits by HR/admins on someone else's entry keep
+        // the status too: they are corrections, not a new claim.
+        $workHour->fill($validated);
+        if ($workHour->user_id === $request->user()->id
+            && $workHour->isDirty(['date', 'hours', 'work_type', 'client_id', 'tracker'])) {
+            $workHour->fill(HourApprovals::freshColumns($request->user(), $workHour->work_type, $workHour->source));
+        } elseif ($workHour->user_id === $request->user()->id && $workHour->approval_status === WorkHour::REJECTED && HourApprovals::available()) {
+            // Fixing only the description of a sent-back entry resubmits it.
+            $workHour->fill(HourApprovals::freshColumns($request->user(), $workHour->work_type, $workHour->source));
+        }
+        $workHour->save();
 
         return $this->redirectToReturnPath($request, 'work-hours.index', [
             'success' => 'Work hour entry updated successfully.',
@@ -572,7 +587,7 @@ class WorkHourController extends Controller
     public function export(Request $request)
     {
         // Owners are not tracked, so their rows never appear in team reports.
-        $query = WorkHour::with('user', 'client')->whereNotIn('user_id', User::ownerIdsQuery());
+        $query = WorkHour::with('user', 'client')->countable()->whereNotIn('user_id', User::ownerIdsQuery());
         $filter = $request->input('filter', 'all');
         $startDate = $request->input('startDate');
         $endDate = $request->input('endDate');
@@ -605,7 +620,7 @@ class WorkHourController extends Controller
 
     public function report(Request $request, SlackReportService $slack, ReportSummaryService $summaries)
     {
-        $query = WorkHour::query()->whereNotIn('user_id', User::ownerIdsQuery());
+        $query = WorkHour::query()->countable()->whereNotIn('user_id', User::ownerIdsQuery());
         $filter = $request->input('filter', 'all');
         $startDate = $request->input('startDate');
         $endDate = $request->input('endDate');
@@ -679,6 +694,17 @@ class WorkHourController extends Controller
         ]);
 
         $this->applyDepartmentFilter($query, $selectedDepartments);
+
+        // Approval filter (only while hour approvals are on): "approved"
+        // includes entries that never needed approval; "waiting" is pending.
+        $selectedApprovals = HourApprovals::enabled()
+            ? array_values(array_intersect($this->filterValues($request, 'approvals'), ['approved', 'waiting']))
+            : [];
+        if (count($selectedApprovals) === 1) {
+            $selectedApprovals[0] === 'waiting'
+                ? $query->where('work_hours.approval_status', WorkHour::PENDING)
+                : $query->where(fn ($q) => $q->whereNull('work_hours.approval_status')->orWhere('work_hours.approval_status', WorkHour::APPROVED));
+        }
 
         // Server-side search across all pages — the search box previously
         // only filtered the rows already on screen, silently hiding matches
@@ -774,6 +800,7 @@ class WorkHourController extends Controller
                 'trackers' => $selectedTrackers,
                 'clients' => $selectedClients,
                 'departments' => $selectedDepartments,
+                'approvals' => $selectedApprovals,
             ],
             'filterOptions' => [
                 'workTypes' => self::WORK_TYPES,
@@ -782,6 +809,7 @@ class WorkHourController extends Controller
                 'trackers' => $availableTrackers,
                 'clients' => $availableClients,
                 'departments' => collect(Designation::departmentMap())->values()->unique()->sort()->values()->push(Designation::UNASSIGNED)->all(),
+                'approvals' => HourApprovals::enabled() ? [['value' => 'approved', 'label' => 'Approved (or no approval needed)'], ['value' => 'waiting', 'label' => 'Waiting for a team lead']] : [],
             ],
             'slackConfigured' => $slack->configured(),
             'slackWeeklyEnabled' => (bool) config('services.slack_reports.weekly_enabled'),

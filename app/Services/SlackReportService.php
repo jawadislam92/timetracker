@@ -30,7 +30,7 @@ class SlackReportService
 
         $startDate = $start->toDateString();
         $endDate = $end->toDateString();
-        $query = WorkHour::query()->whereBetween('date', [$startDate, $endDate]);
+        $query = WorkHour::query()->countable()->whereBetween('date', [$startDate, $endDate]);
 
         if (empty($filters['userIds'])) {
             $query->whereHas('user', fn ($userQuery) => $userQuery->where('include_in_slack_reports', true));

@@ -7,6 +7,7 @@ use App\Models\Designation;
 use App\Models\User;
 use App\Models\WorkHour;
 use App\Support\BusinessTime;
+use App\Support\HourApprovals;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -38,17 +39,20 @@ class SummaryController extends Controller
         $prevEnd = $start->copy()->subDay();
         $prevStart = $prevEnd->copy()->subDays($days - 1);
 
-        $rows = WorkHour::query()
+        $rows = WorkHour::query()->countable()
             ->whereNotIn('user_id', User::ownerIdsQuery())
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
             ->where('hours', '>', 0)
-            ->selectRaw('user_id, date, work_type, client_id, SUM(hours) as hours')
+            ->selectRaw('user_id, date, work_type, client_id, SUM(hours) as hours'
+                // Hours still waiting for a lead, so the page can mark them or
+                // leave them out ("Approved only").
+                .(HourApprovals::enabled() ? ", SUM(CASE WHEN approval_status = 'pending' THEN hours ELSE 0 END) as waiting" : ', 0 as waiting'))
             ->groupBy('user_id', 'date', 'work_type', 'client_id')
             ->orderBy('date')
             ->get();
 
         // Previous period of equal length, per person, for the "vs last period" deltas.
-        $previous = WorkHour::query()
+        $previous = WorkHour::query()->countable()
             ->whereNotIn('user_id', User::ownerIdsQuery())
             ->whereBetween('date', [$prevStart->toDateString(), $prevEnd->toDateString()])
             ->selectRaw('user_id, SUM(hours) as total, SUM(CASE WHEN work_type IN ('.implode(',', array_fill(0, count(self::BILLABLE_TYPES), '?')).') THEN hours ELSE 0 END) as billable', self::BILLABLE_TYPES)
@@ -92,7 +96,9 @@ class SummaryController extends Controller
                 $r->work_type ?: 'office_work',
                 $r->client_id ? (int) $r->client_id : null,
                 round((float) $r->hours, 2),
+                round((float) $r->waiting, 2),
             ])->values(),
+            'approvalsOn' => HourApprovals::enabled(),
             'users' => $users,
             'clients' => $clients,
             'billableTypes' => self::BILLABLE_TYPES,

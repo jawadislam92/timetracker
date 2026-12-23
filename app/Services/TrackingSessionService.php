@@ -6,8 +6,11 @@ use App\Models\TrackingActivitySample;
 use App\Models\TrackingScreenshot;
 use App\Models\TrackingSession;
 use App\Models\UpworkProfile;
+use App\Models\User;
 use App\Models\WorkHour;
 use App\Support\BusinessTime;
+use App\Support\HourApprovals;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 
 class TrackingSessionService
@@ -61,6 +64,15 @@ class TrackingSessionService
      */
     public function syncWorkHour(TrackingSession $session): void
     {
+        // Re-syncs delete and recreate the rows, so remember each day's
+        // approval first: a day a lead already decided keeps that decision
+        // as long as its hours did not change.
+        $decided = HourApprovals::available()
+            ? WorkHour::where('tracking_session_id', $session->id)->whereNotNull('approval_status')
+                ->get(['date', 'hours', 'approval_status', 'approved_by', 'approved_at', 'approval_note'])
+                ->keyBy(fn ($w) => Carbon::parse($w->date)->toDateString())
+            : collect();
+
         WorkHour::where('tracking_session_id', $session->id)->delete();
 
         if (! $session->total_seconds || $session->total_seconds < 60) {
@@ -81,13 +93,23 @@ class TrackingSessionService
             'tracking_session_id' => $session->id,
         ];
 
+        $owner = null;
         foreach ($this->dailySeconds($session) as $date => $seconds) {
             if ($seconds < 1) {
                 continue;
             }
-            WorkHour::create($base + [
+            $hours = round($seconds / 3600, 4);
+            $approval = [];
+            if (HourApprovals::available()) {
+                $prior = $decided->get($date);
+                $owner = $owner ?? User::find($session->user_id);
+                $approval = $prior && abs((float) $prior->hours - $hours) < 0.0001
+                    ? $prior->only(['approval_status', 'approved_by', 'approved_at', 'approval_note'])
+                    : ($owner ? HourApprovals::freshColumns($owner, $base['work_type'], 'tracker') : []);
+            }
+            WorkHour::create($base + $approval + [
                 'date' => $date,
-                'hours' => round($seconds / 3600, 4),
+                'hours' => $hours,
             ]);
         }
     }

@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import UserForm from '@/Components/Users/UserForm';
 
-export default function UserCreate({ auth, roles, permissionGroups, canManageAccess, designationOptions = [], shiftOptions = [] }) {
+export default function UserCreate({ auth, roles, permissionGroups, canManageAccess, designationOptions = [], shiftOptions = [], leadOptions = [] }) {
     return (
         <AuthenticatedLayout user={auth.user}>
             <Head title="Add User" />
@@ -19,6 +19,7 @@ export default function UserCreate({ auth, roles, permissionGroups, canManageAcc
                         canManageAccess={canManageAccess}
                         designationOptions={designationOptions}
                         shiftOptions={shiftOptions}
+                        leadOptions={leadOptions}
                     />
                 </div>
             </div>

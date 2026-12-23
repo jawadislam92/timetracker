@@ -202,6 +202,17 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        // Hour approvals: what this person should review, and entries a lead
+        // sent back to them. Nothing (and no queries) while the feature is off.
+        $hourApprovals = ['enabled' => false, 'to_review' => 0, 'overdue' => 0, 'sent_back' => 0, 'can_review' => false];
+        if ($user) {
+            try {
+                $hourApprovals = \App\Support\HourApprovals::badgeCounts($user);
+            } catch (\Throwable $e) {
+                Log::warning('Inertia share: hour approval counts failed', ['user_id' => $user->id, 'exception' => $e->getMessage()]);
+            }
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -213,6 +224,7 @@ class HandleInertiaRequests extends Middleware
             'branding' => $branding,
             'feedback' => $feedback,
             'shiftRequests' => $shiftRequests,
+            'hourApprovals' => $hourApprovals,
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

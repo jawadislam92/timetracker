@@ -3,7 +3,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AuthenticatedLayout from '../Layouts/AuthenticatedLayout';
 import { TraditionalPagination } from '../Components/Pagination';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { timeFormat } from '../helpers';
 import { exportRowsToCsv } from '@/Utils/csvExport';
 import SearchableMultiSelect from '../Components/Filters/SearchableMultiSelect';
@@ -75,6 +75,24 @@ const formatWorkType = (workType) => {
     };
     return types[workType] || workType;
 };
+
+/* Approval status for one entry: quiet when approved, clear when waiting or sent back. */
+function ApprovalMark({ entry }) {
+    const on = usePage().props.hourApprovals?.enabled;
+    if (!on || !entry.approval_status) return null;
+    if (entry.approval_status === 'approved') {
+        return <span className="text-[11px] font-medium text-emerald-400/80">Approved</span>;
+    }
+    if (entry.approval_status === 'pending') {
+        return <span className="text-[11px] font-medium text-amber-300">Waiting for approval</span>;
+    }
+    return (
+        <span className="block text-[11px] text-rose-300">
+            <span className="font-semibold">Sent back</span>
+            {entry.approval_note ? `: ${entry.approval_note}` : ''} · edit and save to resend
+        </span>
+    );
+}
 
 export default function WorkHoursList({
     auth,
@@ -641,6 +659,7 @@ export default function WorkHoursList({
                                         {entry.tracker && <span className="rounded bg-teal-500/15 px-2 py-0.5 text-xs font-medium text-teal-300">{entry.tracker}</span>}
                                     </div>
                                     {entry.description && <p className="line-clamp-2 text-sm text-slate-400">{entry.description}</p>}
+                                    <ApprovalMark entry={entry} />
                                     <div className="flex items-center gap-2 pt-1">
                                         <input
                                             type="checkbox"
@@ -761,6 +780,7 @@ export default function WorkHoursList({
                                                     <div className="max-w-xs truncate" title={entry.description}>
                                                         {entry.description || '-'}
                                                     </div>
+                                                    <div className="max-w-xs"><ApprovalMark entry={entry} /></div>
                                                 </td>
                                                 <td className="px-4 py-3 text-sm">
                                                     <div className="flex gap-2">

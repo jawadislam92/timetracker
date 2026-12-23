@@ -86,7 +86,7 @@ class TeamController extends Controller
         // anything not synced from the tracker). They count as valid hours
         // but contribute 0% activity, so a half-manual day dilutes the
         // activity score instead of hiding the manual time entirely.
-        $manualByUser = \App\Models\WorkHour::query()
+        $manualByUser = \App\Models\WorkHour::query()->countable()
             ->whereBetween('date', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
             ->where(function ($q) {
                 $q->whereNull('source')->orWhere('source', '!=', 'tracker');
@@ -235,7 +235,7 @@ class TeamController extends Controller
     private function buildTeamCharts(Carbon $rangeStart, Carbon $rangeEnd, $sessions, $userIds, int $sampleInterval, $svc): array
     {
         // Manual (non-tracker) work-diary hours per calendar day in the range.
-        $manualByDate = \App\Models\WorkHour::query()
+        $manualByDate = \App\Models\WorkHour::query()->countable()
             ->whereBetween('date', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
             ->where(function ($q) {
                 $q->whereNull('source')->orWhere('source', '!=', 'tracker');

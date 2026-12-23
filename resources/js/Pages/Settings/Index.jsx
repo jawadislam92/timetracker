@@ -17,6 +17,7 @@ import {
     PauseCircle,
     Timer,
     Clock3,
+    CheckCircle2,
 } from 'lucide-react';
 
 const TIMEZONES = [
@@ -35,6 +36,7 @@ const CATEGORIES = [
     { key: 'offline_time', label: 'Allow adding Offline Time', icon: Clock, summary: (t) => (t.allow_offline_time ? 'Yes' : 'No') },
     { key: 'notify_screenshot', label: 'Notify when screenshot is taken', icon: Bell, summary: (t) => (t.notify_on_screenshot ? 'Yes' : 'No') },
     { key: 'needs_attention', label: 'Needs Attention warnings', icon: AlertTriangle, summary: (t) => { const h = (t.attention_hidden_types || []).length; return h ? `${6 - h} of 6 shown` : 'All shown'; } },
+    { key: 'hour_approvals', label: 'Hour approvals', icon: CheckCircle2, summary: (t) => (!t.hour_approvals?.available ? 'Needs update' : t.hour_approvals.enabled ? 'On' : 'Off') },
     { key: 'attendance_slack', label: 'Attendance Slack alerts', icon: MessageSquare, summary: (t) => [t.slack_clockin_enabled && 'in', t.slack_clockout_enabled && 'out'].filter(Boolean).join(' + ') || 'Off' },
     { key: 'week_starts_on', label: 'Week starts on', icon: Calendar, summary: (t) => (t.week_starts_on === 'sunday' ? 'Sun' : 'Mon') },
     { key: 'currency', label: 'Currency symbol', icon: DollarSign, summary: (t) => t.currency_symbol },
@@ -718,6 +720,102 @@ function NeedsAttentionSection({ team, setTeam }) {
     );
 }
 
+const APPROVAL_TYPES = [
+    { key: 'tracker', label: 'Upwork tracker', billable: true },
+    { key: 'manual', label: 'Upwork manual', billable: true },
+    { key: 'fixed', label: 'Fixed price', billable: true },
+    { key: 'outside_of_upwork', label: 'Outside Upwork', billable: true },
+    { key: 'office_work', label: 'Office work', billable: false },
+    { key: 'upwork_bidding', label: 'Bidding', billable: false },
+    { key: 'test_task', label: 'Test tasks', billable: false },
+];
+
+function HourApprovalsSection({ team, setTeam }) {
+    const ha = team.hour_approvals || { available: false };
+    const [error, setError] = useState('');
+
+    if (!ha.available) {
+        return (
+            <SectionShell title="Hour approvals" blurb="Hour approvals switch on after the next database update." />
+        );
+    }
+
+    const save = (patch) => {
+        const next = { ...ha, ...patch };
+        setTeam({ ...team, hour_approvals: next });
+        setError('');
+        axios.put(route('settings.hour-approvals.update'), {
+            enabled: next.enabled,
+            types: next.types,
+            skip_tracker: next.skip_tracker,
+            remind_days: Number(next.remind_days),
+            escalate_days: Number(next.escalate_days),
+        }, { headers: { Accept: 'application/json' } })
+            .then(() => toast.success('Saved'))
+            .catch((err) => setError(Object.values(err.response?.data?.errors || {})[0]?.[0] || 'Could not save.'));
+    };
+    const toggleType = (key, on) => save({ types: on ? [...new Set([...ha.types, key])] : ha.types.filter((t) => t !== key) });
+
+    return (
+        <SectionShell
+            title="Hour approvals"
+            blurb={<>Team leads approve their team's logged hours. Set each person's lead on the Users page. People with no lead, and anything a lead leaves waiting, go to whoever has <strong>Approve anyone's hours (HR)</strong>. Waiting hours still count in reports, marked as waiting; hours sent back stop counting until they're fixed.</>}
+        >
+            <div className="space-y-6 text-sm">
+                <label className="flex items-center gap-3">
+                    <Toggle checked={!!ha.enabled} onChange={(v) => save({ enabled: v })} />
+                    <span className="font-medium text-slate-100">Ask team leads to approve hours</span>
+                </label>
+
+                <div className={ha.enabled ? '' : 'pointer-events-none opacity-50'}>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Which hours need approval</p>
+                    <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
+                        {['Billable', 'Internal'].map((group) => (
+                            <div key={group} className="space-y-2">
+                                <p className="text-xs text-slate-400">{group}</p>
+                                {APPROVAL_TYPES.filter((t) => t.billable === (group === 'Billable')).map((t) => (
+                                    <label key={t.key} className="flex items-center gap-2">
+                                        <input type="checkbox" checked={ha.types.includes(t.key)} onChange={(e) => toggleType(t.key, e.target.checked)} className="rounded border-slate-600 bg-slate-800 text-orange-500 focus:ring-orange-500/40" />
+                                        <span className="text-slate-200">{t.label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+
+                    <label className="mt-5 flex items-start gap-3">
+                        <Toggle checked={!!ha.skip_tracker} onChange={(v) => save({ skip_tracker: v })} />
+                        <span className="flex flex-col">
+                            <span className="font-medium text-slate-100">Skip hours recorded by the desktop tracker</span>
+                            <span className="text-xs text-slate-400">Those come with screenshots, so only hours typed in by hand need approval.</span>
+                        </span>
+                    </label>
+
+                    <div className="mt-5 flex flex-wrap gap-6">
+                        <label className="flex flex-col gap-1">
+                            <span className="text-xs font-medium text-slate-400">Remind the lead after</span>
+                            <span className="flex items-center gap-2">
+                                <input type="number" min="1" max="20" value={ha.remind_days} onChange={(e) => setTeam({ ...team, hour_approvals: { ...ha, remind_days: e.target.value } })} onBlur={() => save({})} className="w-20 rounded border-slate-700 bg-slate-900 text-sm text-slate-200 focus:border-orange-500 focus:ring-orange-500" />
+                                <span className="text-slate-400">working days</span>
+                            </span>
+                        </label>
+                        <label className="flex flex-col gap-1">
+                            <span className="text-xs font-medium text-slate-400">Also show to HR after</span>
+                            <span className="flex items-center gap-2">
+                                <input type="number" min="1" max="30" value={ha.escalate_days} onChange={(e) => setTeam({ ...team, hour_approvals: { ...ha, escalate_days: e.target.value } })} onBlur={() => save({})} className="w-20 rounded border-slate-700 bg-slate-900 text-sm text-slate-200 focus:border-orange-500 focus:ring-orange-500" />
+                                <span className="text-slate-400">working days</span>
+                            </span>
+                        </label>
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500">Nothing is ever approved automatically. Reminders go to the lead on Slack.</p>
+                </div>
+
+                {error && <p className="text-sm text-rose-300">{error}</p>}
+            </div>
+        </SectionShell>
+    );
+}
+
 function AttendanceSlackSection({ team, setTeam }) {
     const set = (patch) => {
         const next = { ...team, ...patch };
@@ -803,7 +901,10 @@ function IndividualSettings({ category, users, flagKey, defaultValues, editor })
 export default function SettingsIndex({ auth, team: initialTeam, users: initialUsers }) {
     const [team, setTeam] = useState(initialTeam);
     const [users, setUsers] = useState(initialUsers);
-    const [active, setActive] = useState('screenshots');
+    const [active, setActive] = useState(() => {
+        const wanted = new URLSearchParams(window.location.search).get('section');
+        return CATEGORIES.some((c) => c.key === wanted) ? wanted : 'screenshots';
+    });
 
     const updateOverrides = useCallback((userId, patch) => {
         setUsers((prev) => prev.map((u) => (
@@ -909,6 +1010,7 @@ export default function SettingsIndex({ auth, team: initialTeam, users: initialU
                             )}
                             {active === 'needs_attention' && <NeedsAttentionSection team={team} setTeam={setTeam} />}
                             {active === 'attendance_slack' && <AttendanceSlackSection team={team} setTeam={setTeam} />}
+                            {active === 'hour_approvals' && <HourApprovalsSection team={team} setTeam={setTeam} />}
                             {active === 'display' && <DisplaySection team={team} users={users} setTeam={setTeam} />}
                             {active === 'week_starts_on' && <WeekStartsSection team={team} setTeam={setTeam} />}
                             {active === 'currency' && <CurrencySection team={team} setTeam={setTeam} />}

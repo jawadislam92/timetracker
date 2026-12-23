@@ -84,6 +84,10 @@ return [
                 'label' => 'Edit anyone\'s work entries',
                 'description' => 'Can edit and delete work-diary entries belonging to other users — normally people can only touch their own. Affects reported hours, so keep this rare.',
             ],
+            'work_hours.approve_all' => [
+                'label' => 'Approve anyone\'s hours (HR)',
+                'description' => 'When hour approvals are switched on in Settings, team leads approve their own team. This adds the people who have no team lead, and items a lead has left waiting too long. Can see and approve everyone\'s hours, but never their own.',
+            ],
         ],
         'Monitoring & Timeline' => [
             'timeline.view_others' => [

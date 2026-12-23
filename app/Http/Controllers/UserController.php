@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use App\Support\HourApprovals;
 use Inertia\Inertia;
 
 class UserController extends Controller
@@ -180,6 +181,7 @@ class UserController extends Controller
             ],
             'managedDesignations' => $this->designationOptions(),
             'managedShifts' => $this->shiftOptions(),
+            'leadOptions' => $this->leadOptions(),
         ]);
     }
 
@@ -201,6 +203,7 @@ class UserController extends Controller
             'tracks_time' => 'nullable|boolean',
             'designation' => 'nullable|string|max:255',
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
+            'team_lead_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
             'joining_date' => ['nullable', 'date_format:Y-m-d'],
             'shift_start_time' => ['nullable', 'date_format:H:i'],
             'shift_grace_minutes' => ['nullable', 'integer', 'min:0', 'max:240'],
@@ -263,6 +266,10 @@ class UserController extends Controller
             $userData['avatar'] = $avatarPath;
         }
 
+        if (HourApprovals::available()) {
+            $userData['team_lead_id'] = $validated['team_lead_id'] ?? null;
+        }
+
         User::create($userData);
         $this->rememberDesignation($userData['designation']);
 
@@ -288,6 +295,7 @@ class UserController extends Controller
                 'active_timetable' => $this->activeTimetable($user),
                 'designation' => $user->designation,
                 'shift_id' => $user->shift_id,
+                'team_lead_id' => HourApprovals::available() ? $user->team_lead_id : null,
                 'joining_date' => $user->joining_date?->format('Y-m-d'),
                 'shift_start_time' => $user->shift_start_time?->format('H:i'),
                 'shift_grace_minutes' => $user->shift_grace_minutes ?? 15,
@@ -324,6 +332,7 @@ class UserController extends Controller
             'tracks_time' => 'nullable|boolean',
             'designation' => 'nullable|string|max:255',
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
+            'team_lead_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
             'joining_date' => ['nullable', 'date_format:Y-m-d'],
             'shift_start_time' => ['nullable', 'date_format:H:i'],
             'shift_grace_minutes' => ['nullable', 'integer', 'min:0', 'max:240'],
@@ -370,6 +379,15 @@ class UserController extends Controller
         $user->email = $validated['email'];
         $user->designation = $validated['designation'] ?? null;
         $user->shift_id = $validated['shift_id'] ?? null;
+        if (HourApprovals::available() && $request->has('team_lead_id')) {
+            $leadId = isset($validated['team_lead_id']) ? (int) $validated['team_lead_id'] : null;
+            if ($user->wouldLoopWithLead($leadId)) {
+                throw ValidationException::withMessages(['team_lead_id' => $leadId === $user->id
+                    ? 'Someone cannot be their own team lead.'
+                    : 'That would make a loop: this person already leads that lead, directly or further up.']);
+            }
+            $user->team_lead_id = $leadId;
+        }
         $user->joining_date = $validated['joining_date'] ?? null;
         $user->shift_start_time = $validated['shift_start_time'] ?? null;
         $user->shift_grace_minutes = $validated['shift_grace_minutes'] ?? 15;
@@ -545,7 +563,21 @@ class UserController extends Controller
             'canManageAccess' => request()->user()->isSuperAdmin(),
             'designationOptions' => $this->designationOptions()->pluck('name')->values()->all(),
             'shiftOptions' => $this->shiftOptions(),
+            'leadOptions' => $this->leadOptions(),
         ];
+    }
+
+    /** Active people who can be picked as someone's team lead. Empty before the migration. */
+    private function leadOptions(): array
+    {
+        if (! HourApprovals::available()) {
+            return [];
+        }
+
+        return User::query()->active()->orderBy('name')
+            ->get(['id', 'name', 'designation'])
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'designation' => $u->designation])
+            ->all();
     }
 
     private function designationOptions()
@@ -674,6 +706,8 @@ class UserController extends Controller
             'designation' => ['nullable', 'string', 'max:255'],
             'set_shift_id' => ['boolean'],
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
+            'set_team_lead' => ['boolean'],
+            'team_lead_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
             'set_work_timezone' => ['boolean'],
             'work_timezone' => ['nullable', 'timezone'],
             // Access-sensitive — Super Admin only (mirrors the isSuperAdmin gate
@@ -737,6 +771,14 @@ class UserController extends Controller
 
             if (! empty($data['set_shift_id'])) {
                 $user->shift_id = $data['shift_id'] ?: null;
+            }
+
+            if (! empty($data['set_team_lead']) && HourApprovals::available()) {
+                $leadId = isset($data['team_lead_id']) ? (int) $data['team_lead_id'] : null;
+                // Skips the lead themselves and anyone who would form a loop.
+                if (! $user->wouldLoopWithLead($leadId)) {
+                    $user->team_lead_id = $leadId;
+                }
             }
 
             if (! empty($data['set_work_timezone']) && ! empty($data['work_timezone'])) {

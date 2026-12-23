@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import UserForm from '@/Components/Users/UserForm';
 
-export default function UserEdit({ auth, user, roles, permissionGroups, canManageAccess, designationOptions = [], shiftOptions = [], return_to = '' }) {
+export default function UserEdit({ auth, user, roles, permissionGroups, canManageAccess, designationOptions = [], shiftOptions = [], leadOptions = [], return_to = '' }) {
     return (
         <AuthenticatedLayout user={auth.user}>
             <Head title={`Edit ${user.name}`} />
@@ -20,6 +20,7 @@ export default function UserEdit({ auth, user, roles, permissionGroups, canManag
                         canManageAccess={canManageAccess}
                         designationOptions={designationOptions}
                         shiftOptions={shiftOptions}
+                        leadOptions={leadOptions}
                         returnTo={return_to}
                     />
                 </div>

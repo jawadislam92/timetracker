@@ -37,7 +37,7 @@ class TeamMetricsService
             ->get(['id', 'user_id', 'started_at', 'stopped_at', 'total_seconds', 'activity_percent', 'status'])
             ->groupBy('user_id');
 
-        $manualByUser = WorkHour::query()
+        $manualByUser = WorkHour::query()->countable()
             ->whereIn('user_id', $userIds)
             ->whereBetween('date', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
             ->where(function ($q) {
