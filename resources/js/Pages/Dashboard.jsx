@@ -17,6 +17,7 @@ import {
     PlayCircle,
     Radio,
     RotateCcw,
+    Smartphone,
     Square,
     Sunrise,
     Sunset,
@@ -338,7 +339,7 @@ function LeaderboardView({ rows, loading, rangeLabel }) {
     );
 }
 
-export default function Dashboard({ auth, shiftOptions = [] }) {
+export default function Dashboard({ auth, shiftOptions = [], phoneClockMessage = null }) {
     // Renders the live clock in the viewer's chosen display timezone (Profile →
     // Time zone), not a hard-coded Asia/Karachi, so the switcher applies here too.
     const { formatTime, tz } = useFormatters();
@@ -975,9 +976,15 @@ export default function Dashboard({ auth, shiftOptions = [] }) {
                                 <h2 className="text-base font-bold text-white">Time Tracking</h2>
                                 <p className="text-sm text-slate-400">Last action: {actionLabel(todayStats.lastAction)}</p>
                             </div>
-                            <div className="hidden text-sm text-slate-400 sm:block">Available actions follow your current status.</div>
+                            {!phoneClockMessage && <div className="hidden text-sm text-slate-400 sm:block">Available actions follow your current status.</div>}
                         </div>
 
+                        {phoneClockMessage ? (
+                            <div className="flex items-start gap-3 p-5 text-sm text-slate-200">
+                                <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                                <p>{phoneClockMessage}</p>
+                            </div>
+                        ) : (
                         <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4">
                             {ACTIONS.map((action) => {
                                 const Icon = action.icon;
@@ -1003,6 +1010,7 @@ export default function Dashboard({ auth, shiftOptions = [] }) {
                                 );
                             })}
                         </div>
+                        )}
                     </section>
                     </>)}
 

@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import SearchableMultiSelect from '@/Components/Filters/SearchableMultiSelect';
 import {
     Activity,
     AlertTriangle,
@@ -15,6 +16,7 @@ import {
     Laptop,
     MessageSquare,
     PauseCircle,
+    Smartphone,
     Timer,
     Clock3,
     CheckCircle2,
@@ -37,6 +39,7 @@ const CATEGORIES = [
     { key: 'notify_screenshot', label: 'Notify when screenshot is taken', icon: Bell, summary: (t) => (t.notify_on_screenshot ? 'Yes' : 'No') },
     { key: 'needs_attention', label: 'Needs Attention warnings', icon: AlertTriangle, summary: (t) => { const h = (t.attention_hidden_types || []).length; return h ? `${6 - h} of 6 shown` : 'All shown'; } },
     { key: 'hour_approvals', label: 'Hour approvals', icon: CheckCircle2, summary: (t) => (!t.hour_approvals?.available ? 'Needs update' : t.hour_approvals.enabled ? 'On' : 'Off') },
+    { key: 'phone_clock', label: 'Clocking from phones', icon: Smartphone, summary: (t) => (!t.phone_clock?.available ? 'Needs update' : t.phone_clock.blocked ? 'Blocked' : 'Allowed') },
     { key: 'attendance_slack', label: 'Attendance Slack alerts', icon: MessageSquare, summary: (t) => [t.slack_clockin_enabled && 'in', t.slack_clockout_enabled && 'out'].filter(Boolean).join(' + ') || 'Off' },
     { key: 'week_starts_on', label: 'Week starts on', icon: Calendar, summary: (t) => (t.week_starts_on === 'sunday' ? 'Sun' : 'Mon') },
     { key: 'currency', label: 'Currency symbol', icon: DollarSign, summary: (t) => t.currency_symbol },
@@ -824,6 +827,64 @@ function HourApprovalsSection({ team, setTeam }) {
     );
 }
 
+function PhoneClockSection({ team, users, setTeam }) {
+    const pc = team.phone_clock || { available: false };
+    const [error, setError] = useState('');
+    const saved = useRef(pc); // last values the server accepted
+
+    if (!pc.available) {
+        return <SectionShell title="Clocking from phones" blurb="This switches on after the next database update." />;
+    }
+
+    const save = (patch) => {
+        const next = { ...pc, ...patch };
+        setTeam({ ...team, phone_clock: next });
+        setError('');
+        axios.put(route('settings.phone-clock.update'), {
+            blocked: next.blocked,
+            allowed_users: next.allowed_users,
+        }, { headers: { Accept: 'application/json' } })
+            .then(() => {
+                saved.current = next;
+                toast.success('Saved');
+            })
+            .catch(() => {
+                // Put the screen back to what is really saved.
+                setTeam((t) => ({ ...t, phone_clock: saved.current }));
+                setError('Could not save. Nothing was changed.');
+            });
+    };
+
+    return (
+        <SectionShell
+            title="Clocking from phones"
+            blurb="When blocked, nobody can clock in, clock out, or start or end a break from a phone. They can still see everything else there. HR can still correct times."
+        >
+            <div className="space-y-6 text-sm">
+                <label className="flex items-center gap-3">
+                    <Toggle checked={!!pc.blocked} onChange={(v) => save({ blocked: v })} />
+                    <span className="font-medium text-slate-100">Block clocking and breaks on phones</span>
+                </label>
+
+                <div className={`max-w-md ${pc.blocked ? '' : 'pointer-events-none opacity-50'}`}>
+                    <SearchableMultiSelect
+                        label="People who can still use their phone"
+                        options={users.map((u) => ({ value: u.id, label: u.name }))}
+                        selectedValues={pc.allowed_users}
+                        onChange={(ids) => save({ allowed_users: ids.map(Number) })}
+                        placeholder="Nobody"
+                        searchPlaceholder="Search people..."
+                        inline
+                    />
+                </div>
+
+                <p className="text-xs text-slate-500">A phone browser set to &quot;Desktop site&quot; looks like a computer, so it isn&apos;t blocked. Tablets aren&apos;t blocked either.</p>
+                {error && <p className="text-sm text-rose-300">{error}</p>}
+            </div>
+        </SectionShell>
+    );
+}
+
 function AttendanceSlackSection({ team, setTeam }) {
     const set = (patch) => {
         const next = { ...team, ...patch };
@@ -1019,6 +1080,7 @@ export default function SettingsIndex({ auth, team: initialTeam, users: initialU
                             {active === 'needs_attention' && <NeedsAttentionSection team={team} setTeam={setTeam} />}
                             {active === 'attendance_slack' && <AttendanceSlackSection team={team} setTeam={setTeam} />}
                             {active === 'hour_approvals' && <HourApprovalsSection team={team} setTeam={setTeam} />}
+                            {active === 'phone_clock' && <PhoneClockSection team={team} users={users} setTeam={setTeam} />}
                             {active === 'display' && <DisplaySection team={team} users={users} setTeam={setTeam} />}
                             {active === 'week_starts_on' && <WeekStartsSection team={team} setTeam={setTeam} />}
                             {active === 'currency' && <CurrencySection team={team} setTeam={setTeam} />}

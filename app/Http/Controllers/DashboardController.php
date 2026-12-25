@@ -19,11 +19,12 @@ class DashboardController extends Controller
      * `userRole` props. None of those were consumed by the rewritten page, so
      * the whole pipeline was dead and has been removed (Stage 5 cleanup).
      */
-    public function index()
+    public function index(\Illuminate\Http\Request $request)
     {
-        // The only server prop the page needs: the curated shift list, so the
+        // Server props the page needs: whether this phone may clock, and the curated shift list, so the
         // team panel's shift filter can be built without an extra round-trip.
         return Inertia::render('Dashboard', [
+            'phoneClockMessage' => \App\Support\PhoneClock::blocks($request->user(), $request) ? \App\Support\PhoneClock::MESSAGE : null,
             'shiftOptions' => \App\Models\Shift::orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
         ]);
     }

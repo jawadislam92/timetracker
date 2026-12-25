@@ -6,6 +6,7 @@ use App\Models\MonitoringSetting;
 use App\Models\User;
 use App\Models\UserMonitoringSetting;
 use App\Support\HourApprovals;
+use App\Support\PhoneClock;
 use App\Support\WorkTypes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -118,6 +119,28 @@ class SettingsController extends Controller
      * approval, and when to remind and hand over to HR. Saved on its own so
      * the rest of the team settings form never has to carry these.
      */
+    public function updatePhoneClock(Request $request): RedirectResponse|JsonResponse
+    {
+        abort_unless(PhoneClock::available(), 503, 'This switches on after the next database update.');
+
+        $data = $request->validate([
+            'blocked' => ['required', 'boolean'],
+            'allowed_users' => ['present', 'array'],
+            'allowed_users.*' => ['integer', Rule::exists('users', 'id')],
+        ]);
+
+        MonitoringSetting::current()->update([
+            'phone_clock_blocked' => $data['blocked'],
+            'phone_clock_allowed_users' => array_values(array_unique(array_map('intval', $data['allowed_users']))),
+        ]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return back()->with('success', 'Phone clocking settings saved.');
+    }
+
     public function updateHourApprovals(Request $request): RedirectResponse|JsonResponse
     {
         abort_unless(HourApprovals::available(), 503, 'Hour approvals switch on after the next database update.');

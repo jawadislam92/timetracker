@@ -12,6 +12,7 @@ use App\Services\ShiftBoardService;
 use App\Services\TrackingSessionService;
 use App\Support\AttendanceHours;
 use App\Support\BusinessTime;
+use App\Support\PhoneClock;
 use App\Support\TimeClockRules;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -59,6 +60,9 @@ class TimeEntryController extends Controller
         $user = Auth::user();
         if ($user->isOwner()) {
             return response()->json(['message' => 'Owner accounts are not tracked, so there is nothing to clock.'], 422);
+        }
+        if (PhoneClock::blocks($user, $request)) {
+            return response()->json(['message' => PhoneClock::MESSAGE], 403);
         }
         // action_timestamp + action_time are stored in the app timezone so the
         // canonical instant round-trips; the worker's own attendance day is

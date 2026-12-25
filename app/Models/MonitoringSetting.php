@@ -40,6 +40,8 @@ class MonitoringSetting extends Model
         'hour_approval_skip_tracker',
         'hour_approval_remind_days',
         'hour_approval_escalate_days',
+        'phone_clock_blocked',
+        'phone_clock_allowed_users',
     ];
 
     protected $casts = [
@@ -69,6 +71,8 @@ class MonitoringSetting extends Model
         'hour_approval_skip_tracker' => 'boolean',
         'hour_approval_remind_days' => 'integer',
         'hour_approval_escalate_days' => 'integer',
+        'phone_clock_blocked' => 'boolean',
+        'phone_clock_allowed_users' => 'array',
     ];
 
     /**
@@ -229,6 +233,7 @@ class MonitoringSetting extends Model
             'slack_clockout_enabled' => (bool) $this->slack_clockout_enabled,
             'slack_attendance_channel' => $this->slack_attendance_channel,
             'attention_hidden_types' => $this->hiddenAttentionTypes(),
+            'phone_clock' => \App\Support\PhoneClock::settings(),
             'hour_approvals' => \App\Support\HourApprovals::available() ? \App\Support\HourApprovals::settings() + ['available' => true] : ['available' => false],
         ];
     }

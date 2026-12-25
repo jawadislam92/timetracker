@@ -287,6 +287,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('settings')->middleware('permission:monitoring.settings')->group(function () {
         Route::get('/', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('/team', [SettingsController::class, 'updateTeam'])->name('settings.team.update');
+        Route::put('/phone-clock', [SettingsController::class, 'updatePhoneClock'])->name('settings.phone-clock.update');
         Route::put('/hour-approvals', [SettingsController::class, 'updateHourApprovals'])->name('settings.hour-approvals.update');
         Route::put('/users/{user}', [SettingsController::class, 'updateUser'])->name('settings.user.update');
     });
